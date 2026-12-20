@@ -13,4 +13,7 @@
     <dimen name="surface_radius">12dp</dimen>
     <dimen name="hairline">1dp</dimen>
     <dimen name="busy_indicator_height">3dp</dimen>
+    <dimen name="icon_button">48dp</dimen>
+    <!-- How far a 24dp icon sits inside its 48dp button. -->
+    <dimen name="icon_button_inset">12dp</dimen>
 </resources>

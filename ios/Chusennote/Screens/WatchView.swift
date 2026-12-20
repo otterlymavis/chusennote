@@ -35,12 +35,16 @@ struct WatchView: View {
                             }
                         }
                         .swipeActions {
-                            Button("Remove", role: .destructive) {
+                            Button(role: .destructive) {
                                 Task { await store.removeWatch(id: watch.id) }
+                            } label: {
+                                Label("Remove", systemImage: "trash")
                             }
-                            Button("Edit") {
+                            Button {
                                 draft = WatchDraft(editing: watch)
                                 showsEditor = true
+                            } label: {
+                                Label("Edit", systemImage: "slider.horizontal.3")
                             }
                         }
                         .contextMenu {
@@ -66,7 +70,7 @@ struct WatchView: View {
                 Section {
                     DisclosureGroup("Removed (\(store.mutedEventWatches.count))") {
                         ForEach(store.mutedEventWatches) { watch in
-                            ActionRow(title: watch.keyword, subtitle: chusennoteWatchText(watch), actionTitle: "Restore") {
+                            ActionRow(title: watch.keyword, subtitle: chusennoteWatchText(watch), actionTitle: "Restore", systemImage: "arrow.uturn.backward") {
                                 Task { await store.restoreWatch(id: watch.id) }
                             }
                         }
@@ -141,25 +145,17 @@ private struct WatchEditor: View {
                     }
                 }
 
-                Section {
-                Button(draft.isEditing ? "Save Changes" : "Add Watch") {
-                    let submitted = draft
-                    draft = WatchDraft()
-                    isPresented = false
-                    Task { await store.addWatch(submitted, kind: "event") }
-                }
-                .disabled(!draft.canSubmit)
-
                 if !draft.isEditing {
-                    DisclosureGroup("Try a Sample") {
-                        Button("Add a Sample Watch") {
+                    Section {
+                        Button {
                             let sample = RandomEventWatch.sample().draft
                             draft = sample
                             isPresented = false
                             Task { await store.addWatch(sample, kind: "event") }
+                        } label: {
+                            Label("Add a Sample Watch", systemImage: "dice")
                         }
                     }
-                }
                 }
             } else {
                 ExactEventSearchSection(store: store)
@@ -169,11 +165,31 @@ private struct WatchEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") {
+                Button {
                     isPresented = false
+                } label: {
+                    Label("Cancel", systemImage: "xmark")
+                }
+            }
+            if draft.isEditing || entryMethod == .keyword {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        submit()
+                    } label: {
+                        Label(draft.isEditing ? "Save Changes" : "Add Watch", systemImage: "checkmark")
+                    }
+                    .disabled(!draft.canSubmit)
                 }
             }
         }
+    }
+
+    private func submit() {
+        guard draft.canSubmit else { return }
+        let submitted = draft
+        draft = WatchDraft()
+        isPresented = false
+        Task { await store.addWatch(submitted, kind: "event") }
     }
 }
 
@@ -212,7 +228,7 @@ private struct ExactEventSearchSection: View {
             Button {
                 search()
             } label: {
-                ProgressLabel(title: isSearching ? "Searching" : "Search", isLoading: isSearching)
+                ProgressLabel(title: isSearching ? "Searching" : "Search", systemImage: "magnifyingglass", isLoading: isSearching)
             }
             .disabled(trimmed(keyword).isEmpty || isSearching || isAdding)
 
@@ -244,19 +260,17 @@ private struct ExactEventSearchSection: View {
                 title: result.title.isEmpty ? result.url : result.title,
                 subtitle: [result.url, result.snippet].filter { !$0.isEmpty }.joined(separator: "\n")
             )
-            HStack(spacing: Spacing.lg) {
-                Button("Add") {
+            HStack(spacing: Spacing.sm) {
+                IconButton(title: "Watch This Page", systemImage: "plus.circle") {
                     add(result, keyword: keyword)
                 }
                 .disabled(isAdding)
                 if let url = chusennoteWebURL(result.url) {
-                    Button("Open") {
+                    IconButton(title: "Open Page", systemImage: "arrow.up.right.square") {
                         openURL(url)
                     }
                 }
             }
-            .buttonStyle(.borderless)
-            .font(Typography.rowSubtitle)
         }
     }
 

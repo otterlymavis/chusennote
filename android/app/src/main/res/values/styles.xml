@@ -71,6 +71,18 @@
         <item name="android:paddingBottom">0dp</item>
     </style>
 
+    <!-- An icon-only action. Its label is the content description. -->
+    <style name="IconButton" parent="android:Widget.Material.ImageButton">
+        <item name="android:layout_width">@dimen/icon_button</item>
+        <item name="android:layout_height">@dimen/icon_button</item>
+        <item name="android:minWidth">@dimen/icon_button</item>
+        <item name="android:minHeight">@dimen/icon_button</item>
+        <item name="android:padding">@dimen/icon_button_inset</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:tint">@color/accent</item>
+    </style>
+
     <style name="PrimaryButton" parent="android:Widget.Material.Button.Colored">
         <item name="android:textAllCaps">false</item>
     </style>
@@ -80,8 +92,12 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/tab_text</item>
+        <item name="android:drawableTint">@color/tab_text</item>
+        <item name="android:drawablePadding">2dp</item>
+        <item name="android:paddingTop">@dimen/space_sm</item>
+        <item name="android:paddingBottom">@dimen/space_sm</item>
     </style>
 
     <!-- Tab pages. -->

@@ -12,15 +12,19 @@ struct EventDetailView: View {
             Section {
                 TextRow(title: event.title ?? "Untitled event", subtitle: eventRowText(event))
                 if let url = chusennoteWebURL(event.officialUrl) {
-                    Button("Official Page") {
+                    Button {
                         openURL(url)
+                    } label: {
+                        Label("Official Page", systemImage: "safari")
                     }
                 }
-                Button("Notify Me for All Rounds") {
+                Button {
                     Task { await store.addSubscription(watch: "\(event.watchId)", scope: "event_all") }
+                } label: {
+                    Label("Notify Me for All Rounds", systemImage: "bell")
                 }
                 if let locations = event.eventLocations, locations.count > 1 {
-                    Menu("Notify Me for One Location") {
+                    Menu {
                         ForEach(locations) { location in
                             Button(eventLocationTitle(location)) {
                                 Task {
@@ -32,6 +36,8 @@ struct EventDetailView: View {
                                 }
                             }
                         }
+                    } label: {
+                        Label("Notify Me for One Location", systemImage: "mappin.and.ellipse")
                     }
                 }
             }
@@ -52,9 +58,11 @@ struct EventDetailView: View {
             if !facts.isEmpty {
                 Section("Details") {
                     ForEach(facts, id: \.label) { fact in
-                        LabeledContent(fact.label) {
+                        LabeledContent {
                             Text(fact.value)
                                 .multilineTextAlignment(.trailing)
+                        } label: {
+                            Label(fact.label, systemImage: fact.systemImage)
                         }
                     }
                 }
@@ -101,21 +109,21 @@ struct EventDetailView: View {
     }
 
     /// Facts the event page actually published; unknown ones are left out.
-    private var detailFacts: [(label: String, value: String)] {
+    private var detailFacts: [(label: String, systemImage: String, value: String)] {
         // Typed step by step: one literal of tuples is too slow for older type checkers.
         let dates: [String] = (event.eventDates ?? []).prefix(3).map { friendlyDate($0) }
         let venues: [String] = Array((event.venues ?? []).prefix(3))
-        let facts: [(String, [String])] = [
-            ("Dates", dates),
-            ("Venue", venues),
-            ("Organizer", event.organizers ?? []),
-            ("Cast & lineup", event.lineup ?? []),
-            ("Prices", event.ticketPrices ?? []),
-            ("Rules", event.ticketRules ?? [])
+        let facts: [(String, String, [String])] = [
+            ("Dates", "calendar", dates),
+            ("Venue", "mappin.and.ellipse", venues),
+            ("Organizer", "building.2", event.organizers ?? []),
+            ("Cast & lineup", "person.2", event.lineup ?? []),
+            ("Prices", "yensign.circle", event.ticketPrices ?? []),
+            ("Rules", "list.bullet.clipboard", event.ticketRules ?? [])
         ]
         return facts
-            .filter { !$0.1.isEmpty }
-            .map { (label: $0.0, value: $0.1.joined(separator: "\n")) }
+            .filter { !$0.2.isEmpty }
+            .map { (label: $0.0, systemImage: $0.1, value: $0.2.joined(separator: "\n")) }
     }
 
     private func subscribe(to round: TicketRound) {

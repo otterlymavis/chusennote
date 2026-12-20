@@ -134,7 +134,7 @@ PAGE_CSS = """
     header { border-bottom: 1px solid var(--line); background: var(--panel); }
     .topbar, main { max-width: 720px; margin: 0 auto; padding: 0 20px; }
     .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
-    .topbar nav { display: flex; align-items: center; gap: 16px; font-size: 15px; }
+    .topbar nav { display: flex; align-items: center; gap: 4px; font-size: 15px; }
     .brand { color: var(--ink); font-size: 18px; font-weight: 700; }
     main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 28px; padding-bottom: 56px; }
     section { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -163,8 +163,17 @@ PAGE_CSS = """
     button.quiet { min-height: 32px; padding: 4px 8px; border-color: transparent; background: none; color: var(--muted); }
     button.quiet:hover { border-color: transparent; color: var(--ink); }
     button.danger { color: var(--danger); }
+    .icon { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    button .icon + span, .button .icon + span { margin-left: 6px; }
+    button.icon-only, .button.icon-only { width: 36px; padding: 0; }
+    button.quiet.icon-only { width: 32px; }
+    nav a.icon-only { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; color: var(--muted); }
+    nav a.icon-only:hover { color: var(--ink); text-decoration: none; }
+    nav a.icon-only .icon { width: 22px; height: 22px; }
     .message { color: var(--danger); }
     summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+    summary .icon { width: 16px; height: 16px; margin-left: 4px; vertical-align: -3px; }
+    summary .icon + span { margin-left: 4px; }
     details[open] > summary { margin-bottom: 10px; }
     .panel { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
     .stack { display: grid; gap: 8px; }
@@ -213,7 +222,47 @@ PAGE_CSS_URL = f"{PAGE_CSS_PATH}?v={hashlib.sha256(PAGE_CSS.encode('utf-8')).hex
 
 # Every page shares one top bar, so there is no per-page back button to keep
 # in sync: Home and Settings are always one click away.
-TOPBAR = '<a class="brand" href="/">chusennote</a><nav><a href="/">Home</a><a href="/settings">Settings</a></nav>'
+# Feather-style 24px stroke icons, drawn in the current text color.
+ICON_PATHS = {
+    "home": '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+    "settings": '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    "bell": '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    "trash": '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 1H8a2 2 0 0 1-2-1L5 6"/>',
+    "edit": '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    "refresh": '<path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>',
+    "external": '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>',
+    "plus": '<path d="M12 5v14"/><path d="M5 12h14"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+    "check": '<path d="M20 6 9 17l-5-5"/>',
+    "logout": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+    "user-plus": '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/>',
+    "filter": '<path d="M22 3H2l8 9.5V19l4 2v-8.5z"/>',
+    "send": '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+    "login": '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
+}
+
+
+def icon(name: str) -> str:
+    return f'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{ICON_PATHS[name]}</svg>'
+
+
+def icon_label(name: str, label: str) -> str:
+    """An icon followed by its visible label, for buttons whose meaning an icon alone would not carry."""
+    return f"{icon(name)}<span>{html.escape(label)}</span>"
+
+
+def icon_only_attributes(label: str) -> str:
+    """Names an icon-only control for screen readers and shows the name on hover."""
+    escaped = html.escape(label, quote=True)
+    return f'aria-label="{escaped}" title="{escaped}"'
+
+
+TOPBAR = (
+    '<a class="brand" href="/">chusennote</a><nav>'
+    f'<a class="icon-only" href="/" {icon_only_attributes("Home")}>{icon("home")}</a>'
+    f'<a class="icon-only" href="/settings" {icon_only_attributes("Settings")}>{icon("settings")}</a>'
+    "</nav>"
+)
 URGENT_STATUSES = {"open", "closing_soon", "results_today", "payment_due", "trade_open", "trade_closing_soon"}
 ISO_DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?")
 
@@ -269,12 +318,15 @@ def render_page(title: str, main: str, script: str = "") -> str:
 {script}</body>
 </html>"""
 
-def web_source_link(url: object, label: str = "Open") -> str:
-    return (
-        f'<a class="button" href="{html.escape(str(url))}">{html.escape(label)}</a>'
-        if is_web_url(url)
-        else "<span>Source unavailable</span>"
-    )
+def web_source_link(url: object, label: str = "Open", *, icon_only: bool = True) -> str:
+    """A link out to a source page: an external-link icon, or icon and label when ``icon_only`` is false."""
+    if not is_web_url(url):
+        return "<span>Source unavailable</span>"
+    href = html.escape(str(url))
+    if icon_only:
+        return f'<a class="button icon-only" href="{href}" {icon_only_attributes(label)}>{icon("external")}</a>'
+    return f'<a class="button" href="{href}">{icon_label("external", label)}</a>'
+
 
 
 # Honest venue text (real venues, "Multiple cities" for a tour, else a dash) is
@@ -405,8 +457,8 @@ def render_event_detail_page(db_path: str, event_id: int, user_id: int = 0) -> s
             {evidence_line}
           </span>
           <span class="row-actions">
-            {web_source_link(ticket.get('url'), 'Source')}
-            {subscribe_button(event.get('watch_id'), NOTIFY_SCOPE_ROUND, 'Notify', round_key=str(ticket.get('round_key') or ''), redirect=redirect)}
+            {web_source_link(ticket.get('url'), 'Open round source')}
+            {subscribe_button(event.get('watch_id'), NOTIFY_SCOPE_ROUND, 'Notify me about this round', round_key=str(ticket.get('round_key') or ''), redirect=redirect, icon_only=True)}
           </span>
         </li>
         """
@@ -423,7 +475,7 @@ def render_event_detail_page(db_path: str, event_id: int, user_id: int = 0) -> s
         <li>
           <span><span class="title">{html.escape(city or venue or 'Venue TBA')}</span>
           {meta_line(*(html.escape(part) for part in (venue if venue != city else "", friendly_date(date) or "Dates TBA")))}</span>
-          {subscribe_button(event.get('watch_id'), NOTIFY_SCOPE_EVENT_LOCATION, 'Notify', location=(city or venue), redirect=redirect)}
+          {subscribe_button(event.get('watch_id'), NOTIFY_SCOPE_EVENT_LOCATION, f'Notify me about {city or venue or "this stop"}', location=(city or venue), redirect=redirect, icon_only=True)}
         </li>
         """
             for city, venue, date in stops
@@ -440,7 +492,7 @@ def render_event_detail_page(db_path: str, event_id: int, user_id: int = 0) -> s
             f"""
         <li>
           <span class="title">{html.escape(str(link.get('label') or link.get('platform') or 'Ticket link'))}</span>
-          {web_source_link(link.get('url'), 'Open')}
+          {web_source_link(link.get('url'), 'Open ticket link')}
         </li>
         """
             for link in event.get("ticket_links", [])
@@ -467,7 +519,7 @@ def render_event_detail_page(db_path: str, event_id: int, user_id: int = 0) -> s
         <li>
           <span><span class="title">{html.escape(str(source.get('label')))}</span>
           <small>{html.escape('Private note' if source.get('private_note') else str(source.get('platform')))}</small></span>
-          {web_source_link(source.get('url'))}
+          {web_source_link(source.get('url'), 'Open source')}
         </li>
         """
             for source in event.get("manual_sources", [])
@@ -493,7 +545,7 @@ def render_event_detail_page(db_path: str, event_id: int, user_id: int = 0) -> s
         else ""
     )
     official = event.get("official_url") or ""
-    official_button = web_source_link(official, "Official page") if is_web_url(official) else ""
+    official_button = web_source_link(official, "Official page", icon_only=False) if is_web_url(official) else ""
     first_date = friendly_date(event_dates[0]) if event_dates else ""
     return render_page(
         str(event.get("title") or "Event"),
@@ -531,7 +583,13 @@ def subscribe_button(
     round_key: str = "",
     redirect: str = "",
     channels: str = NOTIFY_CHANNEL_PRESET,
+    icon_only: bool = False,
 ) -> str:
+    notify_button_html = (
+        f'<button class="button icon-only" type="submit" {icon_only_attributes(label)}>{icon("bell")}</button>'
+        if icon_only
+        else f'<button class="button" type="submit" title="Notify me">{icon_label("bell", label)}</button>'
+    )
     return f"""
     <form method="post" action="/subscribe" class="subscribe-form">
       <input type="hidden" name="watch" value="{html.escape(str(watch_id))}">
@@ -540,7 +598,7 @@ def subscribe_button(
       <input type="hidden" name="round_key" value="{html.escape(round_key)}">
       <input type="hidden" name="channels" value="{html.escape(channels)}">
       <input type="hidden" name="redirect" value="{html.escape(redirect)}">
-      <button class="button" type="submit" title="Notify me">{html.escape(label)}</button>
+      {notify_button_html}
     </form>
     """
 
@@ -587,10 +645,10 @@ def render_settings_page(db_path: str, user_id: int = 0, account_email: str = ""
           <form method="post" action="/subscribe/remove">
             <input type="hidden" name="identifier" value="{subscription.id}">
             <input type="hidden" name="redirect" value="/settings">
-            <button class="quiet danger" type="submit">Remove</button>
+            <button class="quiet danger icon-only" type="submit" {icon_only_attributes("Remove reminder")}>{icon("trash")}</button>
           </form>
           <details class="subscription-editor">
-            <summary>Change delivery</summary>
+            <summary>{icon_label("send", "Change delivery")}</summary>
             <form method="post" action="/subscribe">
               <input type="hidden" name="channel_editor" value="1">
               <input type="hidden" name="watch" value="{subscription.watch_id}">
@@ -601,7 +659,7 @@ def render_settings_page(db_path: str, user_id: int = 0, account_email: str = ""
               <fieldset><legend>Channels</legend><div class="channel-options">{''.join(channel_controls)}</div></fieldset>
               <label class="lead-days">Remind me this many days before <input name="lead_days" value="{html.escape(subscription.lead_days, quote=True)}" inputmode="numeric" pattern="[0-9, ]+" required></label>
               <small>{account_note}</small>
-              <span><button type="submit">Save</button></span>
+              <span><button type="submit">{icon_label("check", "Save")}</button></span>
             </form>
           </details>
         </li>
@@ -623,7 +681,7 @@ def render_settings_page(db_path: str, user_id: int = 0, account_email: str = ""
         <li>
           <a class="title" href="/artists/{watch.id}">{html.escape(watch.keyword)}</a>
           <form method="post" action="/watch/remove"><input type="hidden" name="identifier" value="{watch.id}"><input type="hidden" name="redirect" value="/settings">
-          <button class="quiet danger" title="Remove artist" aria-label="Remove {html.escape(watch.keyword)}">Remove</button></form>
+          <button class="quiet danger icon-only" {icon_only_attributes(f"Remove {watch.keyword}")}>{icon("trash")}</button></form>
         </li>
         """
         for watch in artists
@@ -632,7 +690,7 @@ def render_settings_page(db_path: str, user_id: int = 0, account_email: str = ""
         account_section = f"""
         <ul><li>
           <span><span class="title">{html.escape(account_email)}</span><small>Signed in</small></span>
-          <form method="post" action="/account/logout"><button type="submit">Log out</button></form>
+          <form method="post" action="/account/logout"><button type="submit">{icon_label("logout", "Log out")}</button></form>
         </li></ul>"""
     else:
         account_section = f"""
@@ -644,8 +702,8 @@ def render_settings_page(db_path: str, user_id: int = 0, account_email: str = ""
             <input name="password" type="password" autocomplete="current-password" placeholder="Password" minlength="8" maxlength="{MAX_PASSWORD_LENGTH}" required>
           </div>
           <span class="round-links">
-            <button class="primary" type="submit">Log in</button>
-            <button type="submit" formaction="/account/register">Create account</button>
+            <button class="primary" type="submit">{icon_label("login", "Log in")}</button>
+            <button type="submit" formaction="/account/register">{icon_label("user-plus", "Create account")}</button>
           </span>
         </form>"""
     return render_page(
@@ -657,12 +715,12 @@ def render_settings_page(db_path: str, user_id: int = 0, account_email: str = ""
     <section><h2>Recent reminders</h2><ul>{feed_items}</ul></section>
     <section>
       <div class="section-head"><h2>Artists</h2>
-        <form method="post" action="/watch/run"><input type="hidden" name="kind" value="artist"><button class="quiet" title="Check artists now">Check now</button></form>
+        <form method="post" action="/watch/run"><input type="hidden" name="kind" value="artist"><button class="quiet icon-only" {icon_only_attributes("Check artists now")}>{icon("refresh")}</button></form>
       </div>
       <form class="inline-form" method="post" action="/watch/add">
         <input type="hidden" name="kind" value="artist">
         <input name="keyword" placeholder="Artist or production company" aria-label="Artist or production company" maxlength="{MAX_KEYWORD_LENGTH}" required>
-        <button class="primary" title="Follow artist">Follow</button>
+        <button class="primary" title="Follow artist">{icon_label("plus", "Follow")}</button>
       </form>
       <ul>{artist_items}</ul>
     </section>
@@ -857,8 +915,8 @@ def render_watch_edit_button(watch: Watch) -> str:
         for name, value in attributes.items()
     )
     return (
-        f'<button class="quiet" type="button" data-edit-watch {encoded} '
-        'title="Edit filters" aria-label="Edit filters">Edit</button>'
+        f'<button class="quiet icon-only" type="button" data-edit-watch {encoded} '
+        f'{icon_only_attributes("Edit filters")}>{icon("edit")}</button>'
     )
 
 
@@ -897,7 +955,7 @@ def render_web_page(
         row_actions = (
             f'<span class="row-actions">{render_watch_edit_button(watch)}'
             f'<form method="post" action="/watch/remove"><input type="hidden" name="identifier" value="{watch.id}">'
-            f'<button class="quiet danger" title="Stop watching" aria-label="Stop watching {html.escape(watch.keyword)}">Remove</button></form></span>'
+            f'<button class="quiet danger icon-only" {icon_only_attributes(f"Stop watching {watch.keyword}")}>{icon("trash")}</button></form></span>'
         )
         if not event:
             return f"""
@@ -931,7 +989,7 @@ def render_web_page(
             <input type="hidden" name="title" value="{html.escape(result.title)}">
             <input type="hidden" name="url" value="{html.escape(result.url)}">
             <input type="hidden" name="snippet" value="{html.escape(result.snippet)}">
-            <button class="primary" title="Watch this page" aria-label="Watch this page">Watch</button>
+            <button class="primary" title="Watch this page">{icon_label("plus", "Watch")}</button>
           </form>
         </li>
         """
@@ -993,11 +1051,11 @@ def render_web_page(
         <input type="hidden" name="kind" value="event">
         <div class="inline-form">
           <input id="watch-keyword" name="keyword" placeholder="Event name or keyword" aria-label="Event name or keyword" value="{html.escape(event_search_keyword)}" maxlength="{MAX_KEYWORD_LENGTH}" required>
-          <button class="primary" title="Watch this keyword">Watch</button>
-          <button type="submit" formaction="/event/search" title="Find the official page">Find page</button>
+          <button class="primary" title="Watch this keyword">{icon_label("plus", "Watch")}</button>
+          <button type="submit" formaction="/event/search" title="Find the official page">{icon_label("search", "Find page")}</button>
         </div>
         <details id="watch-filters">
-          <summary>Filters</summary>
+          <summary>{icon_label("filter", "Filters")}</summary>
           <div class="form-grid">
             <input id="watch-tags" name="tags" placeholder="Tags" aria-label="Tags">
             <input id="watch-regions" name="regions" placeholder="Regions" aria-label="Preferred regions">
@@ -1009,7 +1067,7 @@ def render_web_page(
       </form>
       {event_search_panel}
       <div class="section-head"><h2>Events</h2>
-        <form method="post" action="/watch/run"><input type="hidden" name="kind" value="event"><button class="quiet" title="Check events now">Check now</button></form>
+        <form method="post" action="/watch/run"><input type="hidden" name="kind" value="event"><button class="quiet icon-only" {icon_only_attributes("Check events now")}>{icon("refresh")}</button></form>
       </div>
       <ul>{tracked_event_items}</ul>
     </section>

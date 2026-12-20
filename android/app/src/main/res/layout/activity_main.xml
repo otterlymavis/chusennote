@@ -128,16 +128,19 @@
         <Button
             android:id="@+id/tab_alerts"
             style="@style/TabButton"
+            android:drawableTop="@drawable/ic_home"
             android:text="@string/tab_alerts" />
 
         <Button
             android:id="@+id/tab_watch"
             style="@style/TabButton"
+            android:drawableTop="@drawable/ic_ticket"
             android:text="@string/tab_watch" />
 
         <Button
             android:id="@+id/tab_settings"
             style="@style/TabButton"
+            android:drawableTop="@drawable/ic_settings"
             android:text="@string/tab_settings" />
     </LinearLayout>
 </LinearLayout>

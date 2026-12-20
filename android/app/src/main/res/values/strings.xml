@@ -21,9 +21,9 @@
     <string name="tab_watch">Watching</string>
     <string name="tab_settings">Settings</string>
     <string name="check_now">Check Now</string>
-    <string name="back_to_events">‹ Back</string>
-    <string name="add_artist_ellipsis">Add Artist…</string>
-    <string name="add_source_ellipsis">Add Source…</string>
+    <string name="back_to_events">Back</string>
+    <string name="add_artist_ellipsis">Add Artist</string>
+    <string name="add_source_ellipsis">Add Source</string>
     <string name="refresh">Refresh</string>
     <string name="open_calendar_feed">Open Calendar Feed</string>
     <string name="register">Register</string>
@@ -118,8 +118,6 @@
         <item quantity="one">%1$d event</item>
         <item quantity="other">%1$d events</item>
     </plurals>
-    <string name="section_collapsed">%1$s ›</string>
-    <string name="section_expanded">%1$s ▾</string>
     <string name="section_collapsed_description">%1$s, collapsed</string>
     <string name="section_expanded_description">%1$s, expanded</string>
     <plurals name="alert_count">

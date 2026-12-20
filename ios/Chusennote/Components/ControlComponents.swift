@@ -2,11 +2,16 @@ import SwiftUI
 
 struct ProgressLabel: View {
     let title: String
+    var systemImage: String? = nil
     let isLoading: Bool
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
-            Text(title)
+            if let systemImage {
+                Label(title, systemImage: systemImage)
+            } else {
+                Text(title)
+            }
             if isLoading {
                 Spacer(minLength: 0)
                 ProgressView()
@@ -24,7 +29,7 @@ struct RunChecksButton: View {
             if isRunning {
                 ProgressView()
             } else {
-                Text("Check Now")
+                Image(systemName: "arrow.clockwise")
             }
         }
         .disabled(isRunning)
@@ -63,8 +68,10 @@ struct NotificationPermissionRows: View {
     var body: some View {
         TextRow(title: permission.title, subtitle: permission.detail)
         if permission.canAct {
-            Button(permission.actionTitle) {
+            Button {
                 permission.performAction()
+            } label: {
+                Label(permission.actionTitle, systemImage: "bell.badge")
             }
         }
     }
@@ -134,13 +141,20 @@ struct WatchFields: View {
     var body: some View {
         AppTextField(keywordTitle, text: $draft.keyword)
             .disabled(draft.isEditing)
-        DisclosureGroup(filterCount == 0 ? "Filters (optional)" : "Filters (\(filterCount))", isExpanded: $showsFilters) {
+        DisclosureGroup(isExpanded: $showsFilters) {
             AppTextField("Tags", text: $draft.tags)
             AppTextField("Preferred regions", text: $draft.regions)
             AppTextField("Preferred venues", text: $draft.venues)
+        } label: {
+            Label(
+                filterCount == 0 ? "Filters (optional)" : "Filters (\(filterCount))",
+                systemImage: "line.3.horizontal.decrease.circle"
+            )
         }
-        DisclosureGroup("\(alertCount(draft.alerts)) reminders", isExpanded: $showsReminders) {
+        DisclosureGroup(isExpanded: $showsReminders) {
             AlertPreferenceToggles(alerts: $draft.alerts)
+        } label: {
+            Label("\(alertCount(draft.alerts)) reminders", systemImage: "bell")
         }
     }
 }
