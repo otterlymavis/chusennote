@@ -11,35 +11,6 @@ struct EventDetailView: View {
 
             Section {
                 TextRow(title: event.title ?? "Untitled event", subtitle: eventRowText(event))
-                if let url = chusennoteWebURL(event.officialUrl) {
-                    Button {
-                        openURL(url)
-                    } label: {
-                        Label("Official Page", systemImage: "safari")
-                    }
-                }
-                Button {
-                    Task { await store.addSubscription(watch: "\(event.watchId)", scope: "event_all") }
-                } label: {
-                    Label("Notify Me for All Rounds", systemImage: "bell")
-                }
-                if let locations = event.eventLocations, locations.count > 1 {
-                    Menu {
-                        ForEach(locations) { location in
-                            Button(eventLocationTitle(location)) {
-                                Task {
-                                    await store.addSubscription(
-                                        watch: "\(event.watchId)",
-                                        scope: "event_location",
-                                        location: location.location
-                                    )
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("Notify Me for One Location", systemImage: "mappin.and.ellipse")
-                    }
-                }
             }
 
             Section("Ticket Rounds") {
@@ -106,6 +77,50 @@ struct EventDetailView: View {
         }
         .navigationTitle("Event")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let url = chusennoteWebURL(event.officialUrl) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        openURL(url)
+                    } label: {
+                        Label("Official Page", systemImage: "safari")
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                notifyMenu
+            }
+        }
+    }
+
+    /// One bell for every way to subscribe to this event: all rounds, or one location of a tour.
+    private var notifyMenu: some View {
+        Menu {
+            Button {
+                Task { await store.addSubscription(watch: "\(event.watchId)", scope: "event_all") }
+            } label: {
+                Label("All Rounds", systemImage: "bell")
+            }
+            if let locations = event.eventLocations, locations.count > 1 {
+                Section("One Location") {
+                    ForEach(locations) { location in
+                        Button {
+                            Task {
+                                await store.addSubscription(
+                                    watch: "\(event.watchId)",
+                                    scope: "event_location",
+                                    location: location.location
+                                )
+                            }
+                        } label: {
+                            Label(eventLocationTitle(location), systemImage: "mappin.and.ellipse")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Notify Me", systemImage: "bell")
+        }
     }
 
     /// Facts the event page actually published; unknown ones are left out.

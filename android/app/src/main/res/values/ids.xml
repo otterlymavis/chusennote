@@ -20,4 +20,5 @@
     <item name="manage_reminders_button" type="id" />
     <item name="advanced_tracking_button" type="id" />
     <item name="developer_tools_button" type="id" />
+    <item name="check_events_button" type="id" />
 </resources>

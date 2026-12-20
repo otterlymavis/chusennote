@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
     private ProgressBar busyIndicator;
     private int busyCount;
     private SwipeRefreshLayout[] refreshLayouts;
-    private final List<Button> checkButtons = new ArrayList<>();
+    private final List<View> checkButtons = new ArrayList<>();
     private View[] tabPages;
     private View detailPage;
     private LinearLayout detailContent;
@@ -250,8 +250,10 @@ public class MainActivity extends Activity {
     }
 
     private void setChecksRunning(boolean running) {
-        for (Button button : checkButtons) {
+        for (View button : checkButtons) {
             button.setEnabled(!running);
+            // Icon buttons have no disabled tint of their own.
+            button.setAlpha(running ? 0.4f : 1f);
         }
     }
 
@@ -515,14 +517,13 @@ public class MainActivity extends Activity {
         addFlow.addView(exactEventForm);
         addFlow.addView(eventForm);
 
-        page.addView(section("Events"));
+        ImageButton checkNow = iconButton(getString(R.string.check_now), R.drawable.ic_sync, () -> runWatches("event"));
+        checkNow.setId(R.id.check_events_button);
+        checkButtons.add(checkNow);
+        page.addView(sectionWithAction("Events", checkNow));
         eventList = rowList();
         eventList.container().setId(R.id.event_list);
         page.addView(eventList.container());
-        Button checkNow = textButton(getString(R.string.check_now), () -> runWatches("event"));
-        withLeadingIcon(checkNow, R.drawable.ic_sync);
-        checkButtons.add(checkNow);
-        page.addView(checkNow);
 
         mutedWatchHeading = section("Removed");
         page.addView(mutedWatchHeading);
@@ -609,7 +610,9 @@ public class MainActivity extends Activity {
         LinearLayout tracking = new LinearLayout(this);
         tracking.setOrientation(LinearLayout.VERTICAL);
         tracking.addView(body(getString(R.string.advanced_tracking_intro)));
-        tracking.addView(section("Artists"));
+        ImageButton checkArtists = iconButton(getString(R.string.run_artist_watches), R.drawable.ic_sync, () -> runWatches("artist"));
+        checkButtons.add(checkArtists);
+        tracking.addView(sectionWithAction("Artists", checkArtists));
         artistList = rowList();
         tracking.addView(artistList.container());
         LinearLayout artistForm = form();
@@ -631,10 +634,6 @@ public class MainActivity extends Activity {
         artistForm.addView(addArtist);
         tracking.addView(formToggle(getString(R.string.add_artist_ellipsis), artistForm));
         tracking.addView(artistForm);
-        Button checkArtists = textButton(getString(R.string.run_artist_watches), () -> runWatches("artist"));
-        withLeadingIcon(checkArtists, R.drawable.ic_sync);
-        checkButtons.add(checkArtists);
-        tracking.addView(checkArtists);
 
         tracking.addView(section("Manual Sources"));
         sourceList = rowList();
@@ -2038,6 +2037,20 @@ public class MainActivity extends Activity {
 
     private TextView section(String value) {
         return styledText(value, R.style.SectionLabel);
+    }
+
+    /** A section heading with one icon action at its end, like a list's "check now". */
+    private LinearLayout sectionWithAction(String value, View action) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.BOTTOM);
+        TextView heading = section(value);
+        head.addView(heading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        // The icon's edge lines up with the rows' end inset, not its touch target.
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dimen(R.dimen.icon_button), dimen(R.dimen.icon_button));
+        params.setMarginEnd(dimen(R.dimen.row_inset) - dimen(R.dimen.icon_button_inset));
+        head.addView(action, params);
+        return head;
     }
 
     private TextView body(String value) {
