@@ -22,8 +22,8 @@
     <string name="tab_settings">Settings</string>
     <string name="check_now">Check Now</string>
     <string name="back_to_events">Back</string>
-    <string name="add_artist_ellipsis">Add Artist</string>
-    <string name="add_source_ellipsis">Add Source</string>
+    <string name="add_artist_ellipsis">Add Artist…</string>
+    <string name="add_source_ellipsis">Add Source…</string>
     <string name="refresh">Refresh</string>
     <string name="open_calendar_feed">Open Calendar Feed</string>
     <string name="register">Register</string>
