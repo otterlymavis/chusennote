@@ -493,9 +493,11 @@ private struct SourcesScreen: View {
                         AppTextField("Watch id or keyword", text: $draft.watch)
                         AppTextField("Ticket or source URL", text: $draft.url)
                             .keyboardType(.URL)
-                        DisclosureGroup("Details (optional)") {
+                        DisclosureGroup {
                             AppTextField("Label", text: $draft.label)
                             Toggle("Private note", isOn: $draft.privateNote)
+                        } label: {
+                            Label("Details (optional)", systemImage: "text.badge.plus")
                         }
                     }
                 }
