@@ -14,25 +14,32 @@ struct SettingsView: View {
                 NavigationLink {
                     AccountScreen(store: store)
                 } label: {
-                    LabeledContent(
-                        "Account",
-                        value: store.isSignedIn
-                            ? (store.signedInEmail.isEmpty ? "Signed in" : store.signedInEmail)
-                            : "Not signed in"
-                    )
+                    LabeledContent {
+                        Text(
+                            store.isSignedIn
+                                ? (store.signedInEmail.isEmpty ? "Signed in" : store.signedInEmail)
+                                : "Not signed in"
+                        )
+                    } label: {
+                        Label("Account", systemImage: "person.crop.circle")
+                    }
                 }
             }
 
             Section("Notifications") {
                 NotificationPermissionRows(permission: notificationPermission)
 
-                NavigationLink("Reminders") {
+                NavigationLink {
                     SubscriptionsScreen(store: store)
+                } label: {
+                    Label("Reminders", systemImage: "bell")
                 }
                 .badge(store.subscriptions.count)
 
-                NavigationLink("Recent Reminders") {
+                NavigationLink {
                     DeliveredRemindersScreen(store: store)
+                } label: {
+                    Label("Recent Reminders", systemImage: "clock.arrow.circlepath")
                 }
                 .badge(store.notificationFeed.count)
 
@@ -40,13 +47,17 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink("Artists") {
+                NavigationLink {
                     ArtistsScreen(store: store)
+                } label: {
+                    Label("Artists", systemImage: "music.mic")
                 }
                 .badge(store.trackedArtists.count)
 
-                NavigationLink("Your Sources") {
+                NavigationLink {
                     SourcesScreen(store: store, draft: $sourceDraft)
+                } label: {
+                    Label("Your Sources", systemImage: "link")
                 }
                 .badge(store.activeSources.count)
             } header: {
@@ -57,8 +68,10 @@ struct SettingsView: View {
 
             #if DEBUG
             Section("Development") {
-                NavigationLink("Developer Tools") {
+                NavigationLink {
                     DeveloperToolsScreen(store: store)
+                } label: {
+                    Label("Developer Tools", systemImage: "hammer")
                 }
             }
             #endif
@@ -75,12 +88,14 @@ private struct CalendarFeedButton: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button("Open Calendar Feed") {
+        Button {
             Task {
                 if let calendarURL = await store.calendarFeedURL() {
                     openURL(calendarURL)
                 }
             }
+        } label: {
+            Label("Open Calendar Feed", systemImage: "calendar")
         }
     }
 }
@@ -108,6 +123,7 @@ private struct AccountScreen: View {
                     } label: {
                         ProgressLabel(
                             title: store.isAccountTransitioning ? "Signing Out" : "Log Out",
+                            systemImage: "rectangle.portrait.and.arrow.right",
                             isLoading: store.isAccountTransitioning
                         )
                     }
@@ -115,9 +131,11 @@ private struct AccountScreen: View {
                 .disabled(store.isAccountTransitioning)
 
                 Section {
-                    Button("Delete Account", role: .destructive) {
+                    Button(role: .destructive) {
                         deletionPassword = ""
                         showsDeleteConfirmation = true
+                    } label: {
+                        Label("Delete Account", systemImage: "trash")
                     }
                 }
                 .disabled(store.isAccountTransitioning)
@@ -136,14 +154,17 @@ private struct AccountScreen: View {
                     } label: {
                         ProgressLabel(
                             title: store.isAccountTransitioning ? "Signing In" : "Log In",
+                            systemImage: "person.crop.circle.badge.checkmark",
                             isLoading: store.isAccountTransitioning
                         )
                     }
-                    Button("Register") {
+                    Button {
                         Task {
                             await store.registerAccount(email: email, password: password)
                             if store.isSignedIn { password = "" }
                         }
+                    } label: {
+                        Label("Register", systemImage: "person.crop.circle.badge.plus")
                     }
                 } header: {
                     Text("Account")
@@ -192,7 +213,7 @@ private struct DeveloperToolsScreen: View {
                 Button {
                     Task { await store.refresh() }
                 } label: {
-                    ProgressLabel(title: store.isRefreshing ? "Refreshing" : "Refresh", isLoading: store.isRefreshing)
+                    ProgressLabel(title: store.isRefreshing ? "Refreshing" : "Refresh", systemImage: "arrow.clockwise", isLoading: store.isRefreshing)
                 }
                 .disabled(store.isRefreshing || store.isAccountTransitioning)
             } header: {
@@ -215,6 +236,7 @@ private struct DeveloperToolsScreen: View {
                 } label: {
                     ProgressLabel(
                         title: store.isRunningNotifications ? "Sending Due Reminders" : "Send Due Reminders",
+                        systemImage: "paperplane",
                         isLoading: store.isRunningNotifications
                     )
                 }
@@ -249,13 +271,14 @@ private struct SubscriptionsScreen: View {
 
             Section {
                 if store.subscriptions.isEmpty {
-                    EmptyRow("No subscriptions. Tap Notify Me on an event to add one.")
+                    EmptyRow("No subscriptions. Tap the bell on an event to add one.")
                 } else {
                     ForEach(store.subscriptions) { subscription in
                         ActionRow(
                             title: subscriptionTitle(subscription, watch: watchForSubscription(subscription, in: store.watches)),
                             subtitle: subscriptionText(subscription),
                             actionTitle: "Remove",
+                            systemImage: "trash",
                             role: .destructive
                         ) {
                             Task { await store.removeSubscription(id: subscription.id) }
@@ -304,7 +327,7 @@ private struct ArtistsScreen: View {
 
             Section("Tracked Artists") {
                 if store.trackedArtists.isEmpty {
-                    EmptyRow("Tap Add to discover shows by an artist.")
+                    EmptyRow("Tap + to discover shows by an artist.")
                 } else {
                     ForEach(store.trackedArtists) { watch in
                         MenuRow(title: watch.keyword, subtitle: chusennoteWatchText(watch)) {
@@ -331,7 +354,7 @@ private struct ArtistsScreen: View {
 
             Section("Artist Events") {
                 if store.artistEvents.isEmpty {
-                    EmptyRow("No artist events yet. Check now to collect them.")
+                    EmptyRow("No artist events yet. Tap ↻ to check now.")
                 } else {
                     ForEach(store.artistEvents) { event in
                         NavigationLink {
@@ -347,7 +370,7 @@ private struct ArtistsScreen: View {
                 Section {
                     DisclosureGroup("Removed Watches (\(store.mutedOtherWatches.count))") {
                     ForEach(store.mutedOtherWatches) { watch in
-                        ActionRow(title: watch.keyword, subtitle: chusennoteWatchText(watch), actionTitle: "Restore") {
+                        ActionRow(title: watch.keyword, subtitle: chusennoteWatchText(watch), actionTitle: "Restore", systemImage: "arrow.uturn.backward") {
                             Task { await store.restoreWatch(id: watch.id) }
                         }
                     }
@@ -382,23 +405,27 @@ private struct ArtistsScreen: View {
                     Section {
                         WatchFields(keywordTitle: "Artist", draft: $draft)
                     }
-                    Section {
-                        Button(draft.isEditing ? "Save Changes" : "Add Artist") {
-                            let submitted = draft
-                            draft = WatchDraft()
-                            showsEditor = false
-                            Task { await store.addWatch(submitted, kind: "artist") }
-                        }
-                        .disabled(!draft.canSubmit)
-                    }
                 }
                 .navigationTitle(draft.isEditing ? "Edit Artist" : "Add Artist")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
+                        Button {
                             showsEditor = false
+                        } label: {
+                            Label("Cancel", systemImage: "xmark")
                         }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            let submitted = draft
+                            draft = WatchDraft()
+                            showsEditor = false
+                            Task { await store.addWatch(submitted, kind: "artist") }
+                        } label: {
+                            Label(draft.isEditing ? "Save Changes" : "Add Artist", systemImage: "checkmark")
+                        }
+                        .disabled(!draft.canSubmit)
                     }
                 }
             }
@@ -417,7 +444,7 @@ private struct SourcesScreen: View {
 
             Section("Sources") {
                 if store.activeSources.isEmpty {
-                    EmptyRow("Tap Add to link a page that a watch has missed.")
+                    EmptyRow("Tap + to link a page that a watch has missed.")
                 } else {
                     ForEach(store.activeSources) { source in
                         SourceRow(source: source) {
@@ -466,26 +493,32 @@ private struct SourcesScreen: View {
                         AppTextField("Watch id or keyword", text: $draft.watch)
                         AppTextField("Ticket or source URL", text: $draft.url)
                             .keyboardType(.URL)
-                        DisclosureGroup("Details (optional)") {
+                        DisclosureGroup {
                             AppTextField("Label", text: $draft.label)
                             Toggle("Private note", isOn: $draft.privateNote)
+                        } label: {
+                            Label("Details (optional)", systemImage: "text.badge.plus")
                         }
-                    }
-                    Section {
-                        Button("Add Source") {
-                            addSource()
-                            showsEditor = false
-                        }
-                        .disabled(!draft.canSubmit)
                     }
                 }
                 .navigationTitle("Add Source")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
+                        Button {
                             showsEditor = false
+                        } label: {
+                            Label("Cancel", systemImage: "xmark")
                         }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            addSource()
+                            showsEditor = false
+                        } label: {
+                            Label("Add Source", systemImage: "checkmark")
+                        }
+                        .disabled(!draft.canSubmit)
                     }
                 }
             }

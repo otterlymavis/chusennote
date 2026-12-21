@@ -48,7 +48,17 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: cd android && ./gradlew :app:connectedDebugAndroidTest --no-daemon
+          # A cold-booted emulator can still show the lock screen or a system
+          # dialog, which keeps the app's window from getting focus and fails
+          # every Espresso test. Unlock and clear them before testing.
+          script: |
+            adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            sleep 20
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
+            adb shell input keyevent KEYCODE_HOME
+            cd android && ./gradlew :app:connectedDebugAndroidTest --no-daemon
       - name: Upload Android validation reports
         if: always()
         uses: actions/upload-artifact@v4

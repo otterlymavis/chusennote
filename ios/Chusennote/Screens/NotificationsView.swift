@@ -20,8 +20,10 @@ struct NotificationsView: View {
                 if store.upcoming.isEmpty {
                     if store.trackedEvents.isEmpty {
                         EmptyRow("Watch an event to see its ticket deadlines here.")
-                        Button("Watch an Event") {
+                        Button {
                             selectedTab = .watch
+                        } label: {
+                            Label("Watch an Event", systemImage: "plus")
                         }
                     } else {
                         EmptyRow("Nothing needs your attention right now.")

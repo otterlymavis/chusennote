@@ -11,29 +11,6 @@ struct EventDetailView: View {
 
             Section {
                 TextRow(title: event.title ?? "Untitled event", subtitle: eventRowText(event))
-                if let url = chusennoteWebURL(event.officialUrl) {
-                    Button("Official Page") {
-                        openURL(url)
-                    }
-                }
-                Button("Notify Me for All Rounds") {
-                    Task { await store.addSubscription(watch: "\(event.watchId)", scope: "event_all") }
-                }
-                if let locations = event.eventLocations, locations.count > 1 {
-                    Menu("Notify Me for One Location") {
-                        ForEach(locations) { location in
-                            Button(eventLocationTitle(location)) {
-                                Task {
-                                    await store.addSubscription(
-                                        watch: "\(event.watchId)",
-                                        scope: "event_location",
-                                        location: location.location
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             Section("Ticket Rounds") {
@@ -52,9 +29,11 @@ struct EventDetailView: View {
             if !facts.isEmpty {
                 Section("Details") {
                     ForEach(facts, id: \.label) { fact in
-                        LabeledContent(fact.label) {
+                        LabeledContent {
                             Text(fact.value)
                                 .multilineTextAlignment(.trailing)
+                        } label: {
+                            Label(fact.label, systemImage: fact.systemImage)
                         }
                     }
                 }
@@ -98,24 +77,68 @@ struct EventDetailView: View {
         }
         .navigationTitle("Event")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let url = chusennoteWebURL(event.officialUrl) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        openURL(url)
+                    } label: {
+                        Label("Official Page", systemImage: "safari")
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                notifyMenu
+            }
+        }
+    }
+
+    /// One bell for every way to subscribe to this event: all rounds, or one location of a tour.
+    private var notifyMenu: some View {
+        Menu {
+            Button {
+                Task { await store.addSubscription(watch: "\(event.watchId)", scope: "event_all") }
+            } label: {
+                Label("All Rounds", systemImage: "bell")
+            }
+            if let locations = event.eventLocations, locations.count > 1 {
+                Section("One Location") {
+                    ForEach(locations) { location in
+                        Button {
+                            Task {
+                                await store.addSubscription(
+                                    watch: "\(event.watchId)",
+                                    scope: "event_location",
+                                    location: location.location
+                                )
+                            }
+                        } label: {
+                            Label(eventLocationTitle(location), systemImage: "mappin.and.ellipse")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Notify Me", systemImage: "bell")
+        }
     }
 
     /// Facts the event page actually published; unknown ones are left out.
-    private var detailFacts: [(label: String, value: String)] {
+    private var detailFacts: [(label: String, systemImage: String, value: String)] {
         // Typed step by step: one literal of tuples is too slow for older type checkers.
         let dates: [String] = (event.eventDates ?? []).prefix(3).map { friendlyDate($0) }
         let venues: [String] = Array((event.venues ?? []).prefix(3))
-        let facts: [(String, [String])] = [
-            ("Dates", dates),
-            ("Venue", venues),
-            ("Organizer", event.organizers ?? []),
-            ("Cast & lineup", event.lineup ?? []),
-            ("Prices", event.ticketPrices ?? []),
-            ("Rules", event.ticketRules ?? [])
+        let facts: [(String, String, [String])] = [
+            ("Dates", "calendar", dates),
+            ("Venue", "mappin.and.ellipse", venues),
+            ("Organizer", "building.2", event.organizers ?? []),
+            ("Cast & lineup", "person.2", event.lineup ?? []),
+            ("Prices", "yensign.circle", event.ticketPrices ?? []),
+            ("Rules", "list.bullet.clipboard", event.ticketRules ?? [])
         ]
         return facts
-            .filter { !$0.1.isEmpty }
-            .map { (label: $0.0, value: $0.1.joined(separator: "\n")) }
+            .filter { !$0.2.isEmpty }
+            .map { (label: $0.0, systemImage: $0.1, value: $0.2.joined(separator: "\n")) }
     }
 
     private func subscribe(to round: TicketRound) {

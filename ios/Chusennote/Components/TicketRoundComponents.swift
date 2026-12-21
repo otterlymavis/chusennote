@@ -29,20 +29,18 @@ struct TicketRoundRow: View {
                 }
             }
 
-            HStack(spacing: Spacing.lg) {
+            HStack(spacing: Spacing.sm) {
                 if let subscribeAction, round.roundKey?.isEmpty == false {
-                    Button("Notify Me") {
+                    IconButton(title: "Notify Me", systemImage: "bell") {
                         subscribeAction(round)
                     }
                 }
                 if let url = chusennoteWebURL(round.url) {
-                    Button("Source") {
+                    IconButton(title: "Open Source", systemImage: "arrow.up.right.square") {
                         openURL(url)
                     }
                 }
             }
-            .buttonStyle(.borderless)
-            .font(Typography.rowSubtitle)
         }
         .padding(.vertical, Spacing.xxs)
     }

@@ -24,6 +24,7 @@ import com.google.android.gms.tasks.Tasks;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -144,7 +145,7 @@ public class MainActivity extends Activity {
     private ProgressBar busyIndicator;
     private int busyCount;
     private SwipeRefreshLayout[] refreshLayouts;
-    private final List<Button> checkButtons = new ArrayList<>();
+    private final List<View> checkButtons = new ArrayList<>();
     private View[] tabPages;
     private View detailPage;
     private LinearLayout detailContent;
@@ -249,8 +250,10 @@ public class MainActivity extends Activity {
     }
 
     private void setChecksRunning(boolean running) {
-        for (Button button : checkButtons) {
+        for (View button : checkButtons) {
             button.setEnabled(!running);
+            // Icon buttons have no disabled tint of their own.
+            button.setAlpha(running ? 0.4f : 1f);
         }
     }
 
@@ -317,10 +320,7 @@ public class MainActivity extends Activity {
         statusText = findViewById(R.id.status_text);
         busyIndicator = findViewById(R.id.busy_indicator);
         LinearLayout headerActions = findViewById(R.id.header_actions);
-        Button refreshButton = textButton(getString(R.string.refresh), this::refresh);
-        // The header pulls its actions out by space_sm, so keep that much at the end.
-        refreshButton.setPaddingRelative(dimen(R.dimen.space_md), 0, dimen(R.dimen.space_sm), 0);
-        headerActions.addView(refreshButton);
+        headerActions.addView(iconButton(getString(R.string.refresh), R.drawable.ic_refresh, this::refresh));
 
         buildAlertsPage(findViewById(R.id.alerts_content));
         buildWatchPage(findViewById(R.id.watch_content));
@@ -393,7 +393,10 @@ public class MainActivity extends Activity {
         if (!alreadyShown) {
             detailContent.removeAllViews();
             LinearLayout bar = actionBar();
-            bar.addView(textButton(getString(R.string.back_to_events), this::closeEventDetail));
+            ImageButton back = iconButton(getString(R.string.back_to_events), R.drawable.ic_back, this::closeEventDetail);
+            // Line the arrow up with the text below it.
+            bar.setPaddingRelative(-dimen(R.dimen.icon_button_inset), 0, 0, 0);
+            bar.addView(back);
             detailContent.addView(bar);
             LinearLayout surface = list();
             surface.addView(trackedEventBlock(event, eventSummary(event)));
@@ -413,12 +416,13 @@ public class MainActivity extends Activity {
     /** A button that shows and hides {@code form}, which starts hidden. */
     private Button formToggle(String label, View form) {
         form.setVisibility(View.GONE);
-        Button toggle = textButton(getString(R.string.section_collapsed, label), () -> {});
+        Button toggle = textButton(label, () -> {});
+        withTrailingIcon(toggle, R.drawable.ic_details);
         toggle.setContentDescription(getString(R.string.section_collapsed_description, label));
         toggle.setOnClickListener(view -> {
             boolean opening = form.getVisibility() != View.VISIBLE;
             form.setVisibility(opening ? View.VISIBLE : View.GONE);
-            toggle.setText(getString(opening ? R.string.section_expanded : R.string.section_collapsed, label));
+            withTrailingIcon(toggle, opening ? R.drawable.ic_expand : R.drawable.ic_details);
             toggle.setContentDescription(getString(opening
                     ? R.string.section_expanded_description
                     : R.string.section_collapsed_description, label));
@@ -446,6 +450,7 @@ public class MainActivity extends Activity {
             addFlow.setVisibility(opening ? View.VISIBLE : View.GONE);
         });
         addFlowButton.setId(R.id.add_event_flow_button);
+        withLeadingIcon(addFlowButton, R.drawable.ic_add);
         page.addView(addFlowButton);
         addFlow.setVisibility(View.GONE);
         page.addView(addFlow);
@@ -457,6 +462,7 @@ public class MainActivity extends Activity {
         exactEventForm.addView(exactEventInput);
         exactEventSearchButton = primaryButton(getString(R.string.search_events), this::searchExactEvents);
         exactEventSearchButton.setId(R.id.exact_event_search_button);
+        withLeadingIcon(exactEventSearchButton, R.drawable.ic_search);
         exactEventForm.addView(exactEventSearchButton);
         exactEventResultList = list();
         exactEventResultList.setId(R.id.exact_event_result_list);
@@ -488,6 +494,7 @@ public class MainActivity extends Activity {
         Button addEvent = primaryButton(getString(R.string.watch_keyword), () ->
                 addWatch("event", eventInput, eventTagsInput, eventRegionsInput, eventVenuesInput, eventAlertsInput));
         addEvent.setId(R.id.add_event_button);
+        withLeadingIcon(addEvent, R.drawable.ic_add);
         eventForm.addView(addEvent);
         eventForm.setVisibility(View.GONE);
 
@@ -497,24 +504,26 @@ public class MainActivity extends Activity {
             eventForm.setVisibility(View.GONE);
         });
         exactMode.setId(R.id.exact_event_mode_button);
+        withLeadingIcon(exactMode, R.drawable.ic_globe);
         Button keywordMode = textButton(getString(R.string.watch_keyword), () -> {
             exactEventForm.setVisibility(View.GONE);
             eventForm.setVisibility(View.VISIBLE);
         });
         keywordMode.setId(R.id.keyword_event_mode_button);
+        withLeadingIcon(keywordMode, R.drawable.ic_search);
         modes.addView(exactMode);
         modes.addView(keywordMode);
         addFlow.addView(modes);
         addFlow.addView(exactEventForm);
         addFlow.addView(eventForm);
 
-        page.addView(section("Events"));
+        ImageButton checkNow = iconButton(getString(R.string.check_now), R.drawable.ic_sync, () -> runWatches("event"));
+        checkNow.setId(R.id.check_events_button);
+        checkButtons.add(checkNow);
+        page.addView(sectionWithAction("Events", checkNow));
         eventList = rowList();
         eventList.container().setId(R.id.event_list);
         page.addView(eventList.container());
-        Button checkNow = textButton(getString(R.string.check_now), () -> runWatches("event"));
-        checkButtons.add(checkNow);
-        page.addView(checkNow);
 
         mutedWatchHeading = section("Removed");
         page.addView(mutedWatchHeading);
@@ -557,16 +566,20 @@ public class MainActivity extends Activity {
         accountForm.addView(passwordInput);
         LinearLayout accountButtons = actionBar();
         loginButton = textButton(getString(R.string.log_in), this::loginAccount);
+        withLeadingIcon(loginButton, R.drawable.ic_login);
         accountButtons.addView(loginButton);
         registerButton = textButton(getString(R.string.register), this::registerAccount);
         registerButton.setId(R.id.register_button);
+        withLeadingIcon(registerButton, R.drawable.ic_person_add);
         accountButtons.addView(registerButton);
         logoutButton = textButton(getString(R.string.log_out), this::logoutAccount);
+        withLeadingIcon(logoutButton, R.drawable.ic_logout);
         accountButtons.addView(logoutButton);
         accountForm.addView(accountButtons);
         deleteAccountButton = textButton(getString(R.string.delete_account), this::showDeleteAccountDialog);
         deleteAccountButton.setId(R.id.delete_account_button);
         deleteAccountButton.setTextColor(getColorStateList(R.color.danger_text));
+        withLeadingIcon(deleteAccountButton, R.drawable.ic_delete);
         accountForm.addView(deleteAccountButton);
         page.addView(accountForm);
 
@@ -574,8 +587,12 @@ public class MainActivity extends Activity {
         LinearLayout notificationControls = form();
         notificationStatusText = body("");
         notificationControls.addView(notificationStatusText);
-        notificationControls.addView(textButton(getString(R.string.notification_settings), this::openNotificationSettings));
-        notificationControls.addView(textButton(getString(R.string.open_calendar_feed), this::openCalendarFeed));
+        Button notificationSettings = textButton(getString(R.string.notification_settings), this::openNotificationSettings);
+        withLeadingIcon(notificationSettings, R.drawable.ic_bell);
+        notificationControls.addView(notificationSettings);
+        Button calendarFeed = textButton(getString(R.string.open_calendar_feed), this::openCalendarFeed);
+        withLeadingIcon(calendarFeed, R.drawable.ic_calendar);
+        notificationControls.addView(calendarFeed);
         page.addView(notificationControls);
         LinearLayout reminders = new LinearLayout(this);
         reminders.setOrientation(LinearLayout.VERTICAL);
@@ -593,7 +610,9 @@ public class MainActivity extends Activity {
         LinearLayout tracking = new LinearLayout(this);
         tracking.setOrientation(LinearLayout.VERTICAL);
         tracking.addView(body(getString(R.string.advanced_tracking_intro)));
-        tracking.addView(section("Artists"));
+        ImageButton checkArtists = iconButton(getString(R.string.run_artist_watches), R.drawable.ic_sync, () -> runWatches("artist"));
+        checkButtons.add(checkArtists);
+        tracking.addView(sectionWithAction("Artists", checkArtists));
         artistList = rowList();
         tracking.addView(artistList.container());
         LinearLayout artistForm = form();
@@ -609,13 +628,12 @@ public class MainActivity extends Activity {
         artistPreferences.addView(artistVenuesInput);
         artistForm.addView(formToggle(getString(R.string.watch_preferences), artistPreferences));
         artistForm.addView(artistPreferences);
-        artistForm.addView(primaryButton(getString(R.string.add_artist), () ->
-                addWatch("artist", artistInput, artistTagsInput, artistRegionsInput, artistVenuesInput, null)));
+        Button addArtist = primaryButton(getString(R.string.add_artist), () ->
+                addWatch("artist", artistInput, artistTagsInput, artistRegionsInput, artistVenuesInput, null));
+        withLeadingIcon(addArtist, R.drawable.ic_add);
+        artistForm.addView(addArtist);
         tracking.addView(formToggle(getString(R.string.add_artist_ellipsis), artistForm));
         tracking.addView(artistForm);
-        Button checkArtists = textButton(getString(R.string.run_artist_watches), () -> runWatches("artist"));
-        checkButtons.add(checkArtists);
-        tracking.addView(checkArtists);
 
         tracking.addView(section("Manual Sources"));
         sourceList = rowList();
@@ -630,7 +648,9 @@ public class MainActivity extends Activity {
         sourcePrivateNoteInput = new CheckBox(this);
         sourcePrivateNoteInput.setText(R.string.private_note);
         sourceForm.addView(sourcePrivateNoteInput);
-        sourceForm.addView(primaryButton(getString(R.string.add_source), this::addSource));
+        Button addSource = primaryButton(getString(R.string.add_source), this::addSource);
+        withLeadingIcon(addSource, R.drawable.ic_add);
+        sourceForm.addView(addSource);
         tracking.addView(formToggle(getString(R.string.add_source_ellipsis), sourceForm));
         tracking.addView(sourceForm);
         mutedSourceHeading = section("Removed Sources");
@@ -648,7 +668,9 @@ public class MainActivity extends Activity {
             LinearLayout developer = form();
             developer.addView(baseUrlInput);
             developer.addView(debugStatusText);
-            developer.addView(textButton(getString(R.string.run_due_reminders), this::runNotifications));
+            Button dueReminders = textButton(getString(R.string.run_due_reminders), this::runNotifications);
+            withLeadingIcon(dueReminders, R.drawable.ic_send);
+            developer.addView(dueReminders);
             TextView devicesHeading = section("Registered Devices");
             devicesHeading.setId(R.id.registered_devices_heading);
             developer.addView(devicesHeading);
@@ -2017,6 +2039,20 @@ public class MainActivity extends Activity {
         return styledText(value, R.style.SectionLabel);
     }
 
+    /** A section heading with one icon action at its end, like a list's "check now". */
+    private LinearLayout sectionWithAction(String value, View action) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.BOTTOM);
+        TextView heading = section(value);
+        head.addView(heading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        // The icon's edge lines up with the rows' end inset, not its touch target.
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dimen(R.dimen.icon_button), dimen(R.dimen.icon_button));
+        params.setMarginEnd(dimen(R.dimen.row_inset) - dimen(R.dimen.icon_button_inset));
+        head.addView(action, params);
+        return head;
+    }
+
     private TextView body(String value) {
         return styledText(value, R.style.BodyText);
     }
@@ -2076,6 +2112,58 @@ public class MainActivity extends Activity {
         return button;
     }
 
+    /** An icon-only button; {@code label} is its content description and tooltip. */
+    private ImageButton iconButton(String label, int icon, Runnable action) {
+        ImageButton button = new ImageButton(this, null, 0, R.style.IconButton);
+        button.setImageResource(icon);
+        button.setContentDescription(label);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            button.setTooltipText(label);
+        }
+        button.setOnClickListener(view -> action.run());
+        button.setLayoutParams(new LinearLayout.LayoutParams(dimen(R.dimen.icon_button), dimen(R.dimen.icon_button)));
+        return button;
+    }
+
+    /** Puts {@code icon}, tinted like the label, before a text button's label. */
+    private void withLeadingIcon(Button button, int icon) {
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        button.setCompoundDrawablePadding(dimen(R.dimen.space_sm));
+        button.setCompoundDrawableTintList(button.getTextColors());
+    }
+
+    /** Puts {@code icon}, tinted like the label, after a text button's label. */
+    private void withTrailingIcon(Button button, int icon) {
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, icon, 0);
+        button.setCompoundDrawablePadding(dimen(R.dimen.space_xs));
+        button.setCompoundDrawableTintList(button.getTextColors());
+    }
+
+    /** The icon for a row action, by its label; 0 keeps it a text button. */
+    private static int actionIcon(String label) {
+        switch (label) {
+            case "Watch":
+            case "Add":
+                return R.drawable.ic_add;
+            case "Edit":
+                return R.drawable.ic_edit;
+            case "Remove":
+                return R.drawable.ic_delete;
+            case "Restore":
+                return R.drawable.ic_restore;
+            case "Notify Me":
+                return R.drawable.ic_bell;
+            case "Details":
+                return R.drawable.ic_details;
+            case "Open":
+            case "Source":
+            case "Official Page":
+                return R.drawable.ic_open;
+            default:
+                return 0;
+        }
+    }
+
     private Button primaryButton(String label, Runnable action) {
         Button button = new Button(this, null, 0, R.style.PrimaryButton);
         button.setText(label);
@@ -2125,11 +2213,23 @@ public class MainActivity extends Activity {
             }
             if (buttons == null) {
                 buttons = actionBar();
-                buttons.setPadding(start, 0, end, 0);
+                // Icons line up with the row's text, not their touch targets.
+                buttons.setPadding(start - dimen(R.dimen.icon_button_inset), 0, end, 0);
                 row.addView(buttons);
                 row.setPadding(0, vertical, 0, 0);
             }
-            buttons.addView(textButton(action.label, action.run));
+            int icon = actionIcon(action.label);
+            if (icon == 0) {
+                Button text = textButton(action.label, action.run);
+                text.setPaddingRelative(dimen(R.dimen.icon_button_inset), 0, dimen(R.dimen.space_md), 0);
+                buttons.addView(text);
+            } else {
+                ImageButton button = iconButton(action.label, icon, action.run);
+                if ("Remove".equals(action.label)) {
+                    button.setImageTintList(getColorStateList(R.color.danger_text));
+                }
+                buttons.addView(button);
+            }
         }
         return row;
     }
