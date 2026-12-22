@@ -54,6 +54,11 @@ object Standalone {
         }
     }
 
+    /** Tests: makes `backend` the one the app and its receivers use. */
+    internal fun replaceForTesting(backend: LocalBackend) {
+        synchronized(this) { shared = backend }
+    }
+
     /**
      * Whether a tracked event has gone more than 6 hours without a check (the
      * app re-checks events when it opens; artists wait for the background job).

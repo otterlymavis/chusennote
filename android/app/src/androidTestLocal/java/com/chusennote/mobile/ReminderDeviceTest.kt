@@ -69,10 +69,13 @@ class ReminderDeviceTest {
             </body></html>
         """.trimIndent()
 
-        // Save the state the app will load, in the app's own file.
+        // The app's own backend and file, reading canned pages. (The app can
+        // already be running one: Android sends a fresh install
+        // BOOT_COMPLETED when it first starts.)
         val file = File(File(context.filesDir, "chusennote"), "local.json")
         file.delete()
         val setup = LocalBackend(file, CannedPage(url, html), AlarmReminders(context))
+        Standalone.replaceForTesting(setup)
         val watchId = JSONValueId(post(setup, "/api/watchlist", mapOf("keyword" to "Reminder Test Musical")))
         post(setup, "/api/sources", mapOf("watch" to watchId, "url" to url, "label" to "Official"))
         post(setup, "/api/run", mapOf("kind" to "event"))
@@ -90,7 +93,10 @@ class ReminderDeviceTest {
             if (titles.any { it.startsWith("Lottery results announced in 1 day") }) break
             Thread.sleep(250)
         }
-        assertTrue("notifications: $titles", titles.any { it.startsWith("Lottery results announced in 1 day") })
+        assertTrue(
+            "notifications: $titles; recorded: ${setup.state.notifications.map { it.title }}",
+            titles.any { it.startsWith("Lottery results announced in 1 day") },
+        )
         assertTrue("the next reminder is scheduled", alarmIsSet())
         assertNotNull("state was saved", file.takeIf { it.exists() })
     }
