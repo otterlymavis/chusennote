@@ -1,5 +1,6 @@
 plugins {
     id "com.android.application"
+    id "org.jetbrains.kotlin.android"
 }
 
 def releaseSigningValues = [
@@ -39,12 +40,58 @@ android {
         buildConfig true
     }
 
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // "server" is the app that talks to a chusennote server. "local"
+    // (chusennote local) runs the discovery engine on the phone and stores
+    // everything on it, with no server at all.
+    flavorDimensions "backend"
+    productFlavors {
+        server {
+            dimension "backend"
+            buildConfigField "boolean", "STANDALONE", "false"
+        }
+        local {
+            dimension "backend"
+            applicationId "com.chusennote.local"
+            buildConfigField "boolean", "STANDALONE", "true"
+        }
+    }
+
+    // The engine tests replay the cases recorded from the Python server
+    // (shared with the iOS tests). The same tests also run on a device, where
+    // Android's own regex, charsets and org.json are used.
+    sourceSets {
+        testLocal {
+            resources.srcDir layout.buildDirectory.dir("generated/goldenCases")
+        }
+        androidTestLocal {
+            java.srcDir "src/testLocal/java"
+            resources.srcDir layout.buildDirectory.dir("generated/goldenCases")
+        }
+    }
+
     buildTypes {
         release {
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
         }
+    }
+}
+
+def copyGoldenCases = tasks.register("copyGoldenCases", Sync) {
+    from(rootProject.file("../ios/Tests/Standalone")) { include "golden_cases.json" }
+    into layout.buildDirectory.dir("generated/goldenCases")
+}
+tasks.matching { it.name ==~ /process.*Local.*JavaRes/ }.configureEach { dependsOn copyGoldenCases }
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
     }
 }
 
@@ -67,6 +114,8 @@ dependencies {
     implementation "androidx.security:security-crypto:1.1.0"
 
     testImplementation "junit:junit:4.13.2"
+    // The real org.json for JVM unit tests (android.jar only has stubs).
+    testImplementation "org.json:json:20240303"
     androidTestImplementation "junit:junit:4.13.2"
     androidTestImplementation "androidx.test:core:1.6.1"
     androidTestImplementation "androidx.test:runner:1.6.2"
@@ -81,4 +130,9 @@ dependencies {
 // still builds and runs; push registration is simply disabled at runtime.
 if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"
+    // chusennote local has no server to send pushes, so it has no Firebase
+    // client entry; skip the plugin for that flavor.
+    tasks.matching { it.name.startsWith("processLocal") && it.name.endsWith("GoogleServices") }.configureEach {
+        enabled = false
+    }
 }
