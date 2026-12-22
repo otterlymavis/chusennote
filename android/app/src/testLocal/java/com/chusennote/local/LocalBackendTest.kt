@@ -341,6 +341,23 @@ class LocalBackendTest {
     }
 
     @Test
+    fun anUnreadableStateFileIsSetAsideNotOverwritten() {
+        val folder = File(System.getProperty("java.io.tmpdir"), "local-${System.nanoTime()}").also { it.mkdirs() }
+        try {
+            val file = File(folder, "local.json")
+            file.writeText("{\"watches\": [", Charsets.UTF_8)
+            val (backend, _) = makeBackend(SimpleDate(2026, 12, 21), file)
+            post(backend, "/api/watchlist", mapOf("keyword" to "After"))
+            val kept = folder.listFiles()!!.filter { it.name.startsWith("local.json.unreadable-") }
+            assertEquals(1, kept.size)
+            assertEquals("{\"watches\": [", kept[0].readText(Charsets.UTF_8))
+            assertEquals(listOf("After"), objects(get(makeBackend(SimpleDate(2026, 12, 21), file).first, "/api/watchlist")).map { it.getString("keyword") })
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unknownPathsAre404() {
         val (backend, _) = makeBackend(SimpleDate(2026, 12, 21))
         try {

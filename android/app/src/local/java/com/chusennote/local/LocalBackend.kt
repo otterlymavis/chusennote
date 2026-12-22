@@ -17,6 +17,7 @@ import com.chusennote.mobile.LocalRequests
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.URLDecoder
 import java.util.TimeZone
 import java.util.concurrent.ExecutorCompletionService
@@ -56,18 +57,28 @@ class LocalBackend(
 
     private fun pipeline() = EnginePipeline(network, searchConfig())
 
+    private val saveLock = Any()
+
     private fun save() {
         val target = file ?: return
-        try {
-            target.parentFile?.mkdirs()
-            val temporary = File(target.parentFile, target.name + ".tmp")
-            temporary.writeText(synchronized(lock) { store.state.toJSON().toString() }, Charsets.UTF_8)
-            if (!temporary.renameTo(target)) {
-                target.delete()
-                temporary.renameTo(target)
+        synchronized(saveLock) {
+            try {
+                target.parentFile?.mkdirs()
+                val bytes = synchronized(lock) { store.state.toJSON().toString() }.toByteArray(Charsets.UTF_8)
+                val temporary = File(target.parentFile, target.name + ".tmp")
+                // Flush to disk before the rename, or a power loss or reboot
+                // right after a save can leave an empty file behind.
+                FileOutputStream(temporary).use { out ->
+                    out.write(bytes)
+                    out.fd.sync()
+                }
+                if (!temporary.renameTo(target)) {
+                    target.delete()
+                    temporary.renameTo(target)
+                }
+            } catch (_: Exception) {
+                // Keep serving from memory; the next successful save catches up.
             }
-        } catch (_: Exception) {
-            // Keep serving from memory; the next successful save catches up.
         }
     }
 
@@ -416,6 +427,9 @@ class LocalBackend(
             return try {
                 LocalState.fromJSON(JSONObject(file.readText(Charsets.UTF_8)))
             } catch (_: Exception) {
+                // Never save over data that could not be read: set it aside
+                // (local.json.unreadable-<time>) and start empty.
+                file.renameTo(File(file.parentFile, "${file.name}.unreadable-${System.currentTimeMillis()}"))
                 LocalState()
             }
         }
