@@ -220,17 +220,27 @@ private struct ExactEventSearchSection: View {
 
     var body: some View {
         Section {
-            AppTextField("Exact event name", text: $keyword)
+            AppTextField(store.isStandalone ? "Event name or page URL" : "Exact event name", text: $keyword)
                 .onChange(of: keyword) { _, _ in
                     phase = .idle
                     note = nil
                 }
-            Button {
-                search()
-            } label: {
-                ProgressLabel(title: isSearching ? "Searching" : "Search", systemImage: "magnifyingglass", isLoading: isSearching)
+            if let pastedURL {
+                // Watching a known official page needs no search at all.
+                Button {
+                    add(SearchResult(title: "", url: pastedURL, snippet: ""), keyword: "")
+                } label: {
+                    ProgressLabel(title: isAdding ? "Adding" : "Watch This Page", systemImage: "plus.circle", isLoading: isAdding)
+                }
+                .disabled(isAdding)
+            } else {
+                Button {
+                    search()
+                } label: {
+                    ProgressLabel(title: isSearching ? "Searching" : "Search", systemImage: "magnifyingglass", isLoading: isSearching)
+                }
+                .disabled(trimmed(keyword).isEmpty || isSearching || isAdding)
             }
-            .disabled(trimmed(keyword).isEmpty || isSearching || isAdding)
 
             if let note {
                 StatusMessage(text: note.text, isError: note.isError)
@@ -250,8 +260,20 @@ private struct ExactEventSearchSection: View {
         } header: {
             Text("Find an official page")
         } footer: {
-            Text("Search for a specific event and watch its official page directly.")
+            Text(store.isStandalone
+                ? "Search for a specific event, or paste its official page URL to watch it directly."
+                : "Search for a specific event and watch its official page directly.")
         }
+    }
+
+    /// A pasted http(s) page address; only the standalone app can watch a
+    /// page without a name (the server requires one).
+    private var pastedURL: String? {
+        guard store.isStandalone else { return nil }
+        let text = trimmed(keyword)
+        guard text.lowercased().hasPrefix("http://") || text.lowercased().hasPrefix("https://"),
+              let url = URL(string: text), url.host() != nil else { return nil }
+        return text
     }
 
     private func resultRow(_ result: SearchResult, keyword: String) -> some View {

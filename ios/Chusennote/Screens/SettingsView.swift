@@ -10,6 +10,21 @@ struct SettingsView: View {
         List {
             ErrorSection(store: store)
 
+            #if STANDALONE
+            Section {
+                NavigationLink {
+                    SearchSettingsScreen()
+                } label: {
+                    LabeledContent {
+                        Text(SearchSettings.current == nil ? "Built-in" : SearchSettings.provider.capitalized)
+                    } label: {
+                        Label("Search", systemImage: "magnifyingglass")
+                    }
+                }
+            } footer: {
+                Text("Everything is kept on this iPhone. Checks fetch official and ticket pages directly; no account or server is used.")
+            }
+            #else
             Section {
                 NavigationLink {
                     AccountScreen(store: store)
@@ -25,6 +40,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            #endif
 
             Section("Notifications") {
                 NotificationPermissionRows(permission: notificationPermission)
@@ -43,7 +59,9 @@ struct SettingsView: View {
                 }
                 .badge(store.notificationFeed.count)
 
+                #if !STANDALONE
                 CalendarFeedButton(store: store)
+                #endif
             }
 
             Section {
@@ -200,6 +218,7 @@ private struct DeveloperToolsScreen: View {
         List {
             ErrorSection(store: store)
 
+            #if !STANDALONE
             Section {
                 AppTextField("Base URL", text: $store.baseURL)
                     .keyboardType(.URL)
@@ -223,9 +242,25 @@ private struct DeveloperToolsScreen: View {
                     Text("Log out before changing servers.")
                 }
             }
+            #else
+            Section("On This Device") {
+                if let health = store.health {
+                    TextRow(
+                        title: "Local data",
+                        subtitle: "\(health.releaseLabel) · \(health.trackedEvents) watched events, \(health.savedEvents) saved events, \(health.alerts) alerts"
+                    )
+                }
+                Button {
+                    Task { await store.refresh() }
+                } label: {
+                    ProgressLabel(title: store.isRefreshing ? "Refreshing" : "Refresh", systemImage: "arrow.clockwise", isLoading: store.isRefreshing)
+                }
+                .disabled(store.isRefreshing)
+            }
+            #endif
 
             Section("Notifications") {
-                if !DeviceRegistration.firebaseMessagingConfigured {
+                if !DeviceRegistration.firebaseMessagingConfigured && !store.isStandalone {
                     TextRow(
                         title: "Push setup required",
                         subtitle: "Add GoogleService-Info.plist to enable Firebase push registration."
@@ -243,6 +278,7 @@ private struct DeveloperToolsScreen: View {
                 .disabled(store.isRunningNotifications)
             }
 
+            #if !STANDALONE
             Section("Push Devices") {
                 if store.devices.isEmpty {
                     EmptyRow("No push devices registered. Enable notifications, then refresh.")
@@ -255,6 +291,7 @@ private struct DeveloperToolsScreen: View {
                     }
                 }
             }
+            #endif
         }
         .navigationTitle("Developer Tools")
         .navigationBarTitleDisplayMode(.inline)
