@@ -296,6 +296,22 @@ final class LocalBackendTests: XCTestCase {
         XCTAssertNotNil(watches.first?.lastCheckedAt)
     }
 
+    func testAnUnreadableStateFileIsSetAsideNotOverwritten() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("local-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("local.json")
+        try Data("{\"watches\": [".utf8).write(to: file)
+        let (backend, _) = makeBackend(today: SimpleDate(year: 2026, month: 12, day: 21)!, file: file)
+        let _: Watch = try await post(backend, "/api/watchlist", ["keyword": "After"])
+        let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("local.json.unreadable-") }
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(kept[0]), encoding: .utf8), "{\"watches\": [")
+        let (reopened, _) = makeBackend(today: SimpleDate(year: 2026, month: 12, day: 21)!, file: file)
+        let watches: [Watch] = try await get(reopened, "/api/watchlist")
+        XCTAssertEqual(watches.map(\.keyword), ["After"])
+    }
+
     private func assertHTTP400(_ backend: LocalBackend, _ path: String, _ fields: [String: String], _ message: String,
                                file: StaticString = #filePath, line: UInt = #line) async {
         do {

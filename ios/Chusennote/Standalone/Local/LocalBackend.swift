@@ -30,6 +30,10 @@ actor LocalBackend: LocalRequestHandling {
     private let searchConfig: @Sendable () -> SearchAPIConfig?
     private let clock: @Sendable () -> (now: String, today: SimpleDate)
     private var store: LocalStore
+    /// False while the saved file exists but cannot be read yet (before the
+    /// first unlock after a restart). Saves wait until it has been loaded, so
+    /// they never replace the real data with an empty state.
+    private var isLoaded = false
     private var activeRuns: [String: Task<[AlertDict], Error>] = [:]
 
     init(
@@ -44,16 +48,35 @@ actor LocalBackend: LocalRequestHandling {
         self.reminders = reminders
         self.searchConfig = searchConfig
         self.clock = clock
-        store = LocalStore(state: Self.load(fileURL))
+        store = LocalStore(state: LocalState())
+        if let state = Self.load(fileURL) {
+            store = LocalStore(state: state)
+            isLoaded = true
+        }
     }
 
-    private static func load(_ fileURL: URL?) -> LocalState {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return LocalState() }
-        return (try? JSONDecoder().decode(LocalState.self, from: data)) ?? LocalState()
+    /// The saved state; nil while the file exists but cannot be read.
+    private static func load(_ fileURL: URL?) -> LocalState? {
+        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return LocalState() }
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        if let state = try? JSONDecoder().decode(LocalState.self, from: data) { return state }
+        // Never save over data that could not be decoded: set it aside
+        // (local.json.unreadable-<time>) and start empty.
+        let aside = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(fileURL.lastPathComponent).unreadable-\(Int(Date().timeIntervalSince1970))")
+        try? FileManager.default.moveItem(at: fileURL, to: aside)
+        return LocalState()
+    }
+
+    /// Loads the saved state if an earlier attempt could not read it.
+    private func ensureLoaded() {
+        guard !isLoaded, let state = Self.load(fileURL) else { return }
+        store = LocalStore(state: state)
+        isLoaded = true
     }
 
     private func save() {
-        guard let fileURL else { return }
+        guard let fileURL, isLoaded else { return }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(store.state)
@@ -63,7 +86,10 @@ actor LocalBackend: LocalRequestHandling {
         }
     }
 
-    var state: LocalState { store.state }
+    var state: LocalState {
+        ensureLoaded()
+        return store.state
+    }
 
     private var pipeline: EnginePipeline {
         EnginePipeline(network: network, searchConfig: searchConfig())
@@ -72,6 +98,7 @@ actor LocalBackend: LocalRequestHandling {
     // MARK: Routing
 
     func respond(method: String, path rawPath: String, body: String) async throws -> Data {
+        ensureLoaded()
         let components = URLComponents(string: rawPath)
         let path = components?.path ?? rawPath
         let query = Self.fields(components?.queryItems)
@@ -230,6 +257,7 @@ actor LocalBackend: LocalRequestHandling {
     /// Checks every active watch (of `kind`), saving what it finds. A second
     /// caller while a run is in progress waits for that run instead.
     func runWatches(kind: String? = nil) async throws -> [AlertDict] {
+        ensureLoaded()
         let runKey = kind ?? "all"
         if let active = activeRuns[runKey] { return try await active.value }
         let task = Task { try await self.performRun(kind: kind) }
@@ -240,6 +268,7 @@ actor LocalBackend: LocalRequestHandling {
 
     /// Whether any active watch has gone unchecked for `interval`.
     func needsCheck(olderThan interval: TimeInterval = 6 * 60 * 60) -> Bool {
+        ensureLoaded()
         let formatter = ISO8601DateFormatter()
         let cutoff = Date().addingTimeInterval(-interval)
         return store.activeWatches().contains { watch in
@@ -305,6 +334,9 @@ actor LocalBackend: LocalRequestHandling {
     /// Background refresh: check everything, record due reminders, and tell
     /// the user about new rounds and openings found while the app was closed.
     func runBackgroundCheck() async {
+        ensureLoaded()
+        // Before the first unlock there is nothing safe to check or save.
+        guard isLoaded else { return }
         let alerts = (try? await runWatches()) ?? []
         let (now, today) = clock()
         let due = store.runNotifications(now: now, today: today)
@@ -326,6 +358,9 @@ actor LocalBackend: LocalRequestHandling {
 
     /// Replaces scheduled local notifications with the reminders still ahead.
     func rescheduleReminders() async {
+        ensureLoaded()
+        // Without the saved subscriptions, keep the reminders already scheduled.
+        guard isLoaded else { return }
         let (_, today) = clock()
         await reminders.replaceScheduled(with: store.futureReminders(today: today))
     }
