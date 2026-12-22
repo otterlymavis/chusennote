@@ -174,6 +174,32 @@ The iOS target links Firebase Messaging through Swift Package Manager. Add the
 Firebase project's `GoogleService-Info.plist` to the app target to enable FCM;
 without it, Firebase initialization and push-token registration remain off.
 
+## Standalone apps (no server)
+
+Both platforms also build a separate **chusennote local** app
+(`com.chusennote.local`) that needs no server or account. It uses the same
+screens, but answers the app's `/api/...` requests on the phone: a native port
+of the Python discovery engine (Swift on iOS, Kotlin on Android) fetches
+public pages directly, and watches, events, alerts and reminders are stored
+only on the device.
+
+- iOS: the `ChusennoteLocal` scheme in `ios/Chusennote.xcodeproj`.
+- Android: the `local` product flavor, for example
+  `./gradlew :app:assembleLocalDebug` (the server app is the `server` flavor).
+
+Finding an event's official page uses DuckDuckGo and Bing, which often refuse
+requests from apps. In Settings you can add an optional search API key
+(Tavily, Brave, Bing or SerpApi), or paste an event's official page URL into
+Add Watch. Reminders are local notifications at 9:00 on their day, and watches
+are checked again in the background (about every 6 hours on Android, whenever
+iOS allows background refresh) and when the app opens.
+
+The calendar feed, accounts and push devices are server features and do not
+appear in the standalone app. Both ports are tested against inputs and outputs
+recorded from the Python engine (`ios/Tests/Standalone/golden_cases.json`); on
+Android the same tests also run on a device, to cover Android's own regex
+engine and charsets.
+
 ## CI builds
 
 GitHub Actions are configured for Python tests, Android JVM/instrumentation

@@ -1,5 +1,7 @@
 plugins {
     id "com.android.application" version "8.6.1" apply false
+    // Kotlin is used only by the standalone ("local") flavor's on-device engine.
+    id "org.jetbrains.kotlin.android" version "2.2.21" apply false
     // Firebase Cloud Messaging: requires app/google-services.json from your
     // Firebase project. See android/README-notifications.md.
     id "com.google.gms.google-services" version "4.4.2" apply false

@@ -57,6 +57,10 @@
     <string name="could_not_add_subscription">Could not add notification subscription: %1$s</string>
     <string name="removing_subscription">Removing notification subscription…</string>
     <string name="could_not_remove_subscription">Could not remove notification subscription: %1$s</string>
+    <string name="standalone_search_intro">Everything stays on this phone. Finding official pages uses DuckDuckGo and Bing, which often block apps. Add a search API key, or paste an event\'s official page URL into Add Watch.</string>
+    <string name="search_api_key_hint">Search API key (optional)</string>
+    <string name="save_search_key">Save Key</string>
+    <string name="search_key_saved">Search settings saved.</string>
     <string name="enter_event_name">Enter an event name first.</string>
     <string name="wait_for_event_action">Wait for the current event action to finish.</string>
     <string name="searching_exact_events">Searching for exact events…</string>
