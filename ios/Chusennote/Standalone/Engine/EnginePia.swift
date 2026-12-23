@@ -206,11 +206,12 @@ enum Pia {
     }
 
     /// Pia events whose title or round titles match `keyword`.
-    static func matchingEvents(_ keyword: String, _ events: [PiaEvent], limit: Int = maxEvents) -> [PiaEvent] {
+    static func matchingEvents(_ keyword: String, _ events: [PiaEvent], limit: Int = maxEvents, strict: Bool = false) -> [PiaEvent] {
         var matched: [PiaEvent] = []
         for event in events {
             let haystack = ([event.title] + event.sales.map(\.title)).joined(separator: " ")
-            if EngineSearch.keywordMatchesText(keyword, haystack) { matched.append(event) }
+            let matches = strict ? keywordMatches(keyword, haystack) : EngineSearch.keywordMatchesText(keyword, haystack)
+            if matches { matched.append(event) }
             if matched.count >= limit { break }
         }
         return matched
@@ -218,6 +219,36 @@ enum Pia {
 
     static func searchResults(_ events: [PiaEvent]) -> [EngineSearchResult] {
         events.map { EngineSearchResult(title: $0.title, url: $0.url, snippet: eventSummary($0)) }
+    }
+
+    /// Lower case, full-width forms folded (Pia writes `２０２７`).
+    static func normalize(_ value: String) -> String {
+        EngineText.clean(value.precomposedStringWithCompatibilityMapping).pyLower
+    }
+
+    /// Strict match for watches: the whole keyword, or every word of it.
+    static func keywordMatches(_ keyword: String, _ text: String) -> Bool {
+        let normalizedKeyword = normalize(keyword)
+        let haystack = normalize(text)
+        if normalizedKeyword.isEmpty { return false }
+        if haystack.pyContains(normalizedKeyword) { return true }
+        return normalizedKeyword.split(separator: " ").allSatisfy { haystack.pyContains(String($0)) }
+    }
+
+    /// The Pia event codes (`eventBundleCd`/`eventCd`) a Pia URL names, as `[name, value]` pairs.
+    static func eventCodes(_ url: String) -> Set<[String]> {
+        let parsed = PyURL.parseOrEmpty(url)
+        let host = parsed.netloc.pyLower.removingPrefix("www.")
+        guard ["t.pia.jp", "ticket.pia.jp"].contains(host) else { return [] }
+        let query = PyQuote.parseQS(parsed.query)
+        return Set(["eventBundleCd", "eventCd"].flatMap { name in
+            (query[name] ?? []).filter { !$0.isEmpty }.map { [name, $0] }
+        })
+    }
+
+    /// Every event code an event's listing uses: its page and its sale rows.
+    static func listedCodes(_ event: PiaEvent) -> Set<[String]> {
+        event.sales.reduce(eventCodes(event.url)) { $0.union(eventCodes($1.url)) }
     }
 
     /// Identifies a Pia event page by its event code, whatever the host or scheme.

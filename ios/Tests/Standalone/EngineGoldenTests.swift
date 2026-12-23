@@ -440,9 +440,35 @@ final class EngineGoldenTests: XCTestCase {
     func testPiaMatchingEvents() {
         replay("pia_matching_events") { args, kwargs, result in
             let limit = Self.arg(args, kwargs, 2, "limit")?.intValue ?? Pia.maxEvents
-            let got = Pia.matchingEvents(args[0].stringValue ?? "", Self.piaEvents(args[1]), limit: limit)
+            let strict = Self.arg(args, kwargs, 3, "strict")?.boolValue ?? false
+            let got = Pia.matchingEvents(args[0].stringValue ?? "", Self.piaEvents(args[1]), limit: limit, strict: strict)
             let want = Self.piaEvents(result)
             return got == want ? nil : "got \(got.map(\.title)) want \(want.map(\.title))"
+        }
+    }
+
+    func testPiaKeywordMatches() {
+        replay("pia_keyword_matches") { args, _, result in
+            let got = Pia.keywordMatches(args[0].stringValue ?? "", args[1].stringValue ?? "")
+            return got == result.boolValue ? nil : "\(args[0].pyRepr) in \(args[1].pyRepr) got \(got)"
+        }
+    }
+
+    static func codePairs(_ value: JSONValue) -> Set<[String]> {
+        Set((value.arrayValue ?? []).compactMap { $0.arrayValue?.compactMap(\.stringValue) })
+    }
+
+    func testPiaEventCodes() {
+        replay("pia_event_codes") { args, _, result in
+            let got = Pia.eventCodes(args[0].stringValue ?? "")
+            return got == Self.codePairs(result) ? nil : "\(args[0].pyRepr) got \(got) want \(result.pyRepr)"
+        }
+    }
+
+    func testPiaListedCodes() {
+        replay("pia_listed_codes") { args, _, result in
+            let got = Pia.listedCodes(Self.piaEvent(args[0]))
+            return got == Self.codePairs(result) ? nil : "got \(got) want \(result.pyRepr)"
         }
     }
 

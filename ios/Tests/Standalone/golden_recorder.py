@@ -59,6 +59,9 @@ FUNCTIONS = [
     "pia_event_summary",
     "pia_matching_events",
     "pia_event_key",
+    "pia_keyword_matches",
+    "pia_event_codes",
+    "pia_listed_codes",
 ]
 
 
@@ -74,7 +77,7 @@ def to_json(value):
         return {str(key): to_json(item) for key, item in value.items()}
     if isinstance(value, (dt.date, dt.datetime)):
         return {"__type": "date", "value": value.isoformat()}
-    if isinstance(value, set):
+    if isinstance(value, (set, frozenset)):
         return sorted((to_json(item) for item in value), key=lambda v: json.dumps(v, sort_keys=True))
     if value is None or isinstance(value, (str, int, float, bool)):
         return value

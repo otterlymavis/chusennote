@@ -61,14 +61,19 @@ struct EnginePipeline: Sendable {
     func withPiaListings(_ info: inout EventInfo, _ events: [PiaEvent]) -> [EngineRound] {
         guard !events.isEmpty else { return [] }
         let seen = Set(info.ticketLinks.map(\.url))
-        info.ticketLinks += events.filter { !seen.contains($0.url) }.map { EngineLink(label: "チケットぴあ", url: $0.url) }
+        let seenCodes = info.ticketLinks.reduce(into: Set<[String]>()) { $0.formUnion(Pia.eventCodes($1.url)) }
+        info.ticketLinks += events
+            .filter { !seen.contains($0.url) && Pia.eventCodes($0.url).isDisjoint(with: seenCodes) }
+            .map { EngineLink(label: "チケットぴあ", url: $0.url) }
         return Pia.eventRounds(events)
     }
 
     /// The Pia listing of the event page at `url`, found by searching its title.
     func piaListingForPage(_ keyword: String, url: String) async -> [PiaEvent] {
-        guard let key = Pia.eventKey(url), !keyword.isEmpty else { return [] }
-        return await searchPia(keyword).filter { Pia.eventKey($0.url) == key }
+        // The page may name the event by either code, so any code the listing uses counts.
+        guard Pia.eventKey(url) != nil, !keyword.isEmpty else { return [] }
+        let codes = Pia.eventCodes(url)
+        return await searchPia(keyword).filter { !codes.isDisjoint(with: Pia.listedCodes($0)) }
     }
 
     // MARK: Site discovery (RSS/Atom/sitemap)
@@ -158,11 +163,15 @@ struct EnginePipeline: Sendable {
             }
         }
         let pages = await officialPages(keyword, results: results)
-        var info = Extract.buildEventInfo(keyword, pages)
-        var rounds = pages.flatMap(Extract.extractTicketRoundsForPage)
-        rounds += await fetchTicketLinkRounds(info.ticketLinks)
-        let piaEvents = Pia.matchingEvents(keyword, await searchPia(keyword))
+        let piaEvents = Pia.matchingEvents(keyword, await searchPia(keyword), strict: true)
         if let searchError, piaEvents.isEmpty { throw searchError }
+        // Pages of a listed Pia event are not read: the listing states its
+        // rounds' dates, and the pages put show dates next to sale names.
+        let listed = piaEvents.reduce(into: Set<[String]>()) { $0.formUnion(Pia.listedCodes($1)) }
+        var info = Extract.buildEventInfo(keyword, pages)
+        var rounds = pages.filter { Pia.eventCodes($0.url).isDisjoint(with: listed) }
+            .flatMap(Extract.extractTicketRoundsForPage)
+        rounds += await fetchTicketLinkRounds(info.ticketLinks.filter { Pia.eventCodes($0.url).isDisjoint(with: listed) })
         rounds += withPiaListings(&info, piaEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))

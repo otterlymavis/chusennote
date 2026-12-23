@@ -133,15 +133,19 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
     fun withPiaListings(info: EventInfo, events: List<PiaEvent>): List<EngineRound> {
         if (events.isEmpty()) return emptyList()
         val seen = info.ticketLinks.map { it.url }.toSet()
-        info.ticketLinks = info.ticketLinks + events.filter { it.url !in seen }.map { EngineLink("チケットぴあ", it.url) }
+        val seenCodes = info.ticketLinks.flatMap { Pia.eventCodes(it.url) }.toSet()
+        info.ticketLinks = info.ticketLinks + events
+            .filter { it.url !in seen && (Pia.eventCodes(it.url) intersect seenCodes).isEmpty() }
+            .map { EngineLink("チケットぴあ", it.url) }
         return Pia.eventRounds(events)
     }
 
     /** The Pia listing of the event page at `url`, found by searching its title. */
     fun piaListingForPage(keyword: String, url: String): List<PiaEvent> {
-        val key = Pia.eventKey(url) ?: return emptyList()
-        if (keyword.isEmpty()) return emptyList()
-        return searchPia(keyword).filter { Pia.eventKey(it.url) == key }
+        // The page may name the event by either code, so any code the listing uses counts.
+        if (Pia.eventKey(url) == null || keyword.isEmpty()) return emptyList()
+        val codes = Pia.eventCodes(url)
+        return searchPia(keyword).filter { (codes intersect Pia.listedCodes(it)).isNotEmpty() }
     }
 
     // MARK: Site discovery (RSS/Atom/sitemap)
@@ -210,10 +214,15 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
             emptyList()
         }
         val pages = officialPages(keyword, results)
-        val info = Extract.buildEventInfo(keyword, pages)
-        var rounds = pages.flatMap { Extract.extractTicketRoundsForPage(it) } + fetchTicketLinkRounds(info.ticketLinks)
-        val piaEvents = Pia.matchingEvents(keyword, searchPia(keyword))
+        val piaEvents = Pia.matchingEvents(keyword, searchPia(keyword), strict = true)
         searchError?.let { if (piaEvents.isEmpty()) throw it }
+        // Pages of a listed Pia event are not read: the listing states its
+        // rounds' dates, and the pages put show dates next to sale names.
+        val listed = piaEvents.flatMap { Pia.listedCodes(it) }.toSet()
+        val info = Extract.buildEventInfo(keyword, pages)
+        var rounds = pages.filter { (Pia.eventCodes(it.url) intersect listed).isEmpty() }
+            .flatMap { Extract.extractTicketRoundsForPage(it) } +
+            fetchTicketLinkRounds(info.ticketLinks.filter { (Pia.eventCodes(it.url) intersect listed).isEmpty() })
         rounds = rounds + withPiaListings(info, piaEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))

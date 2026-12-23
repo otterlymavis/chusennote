@@ -131,14 +131,20 @@ def build_blocks(keyword: str, search_results: Sequence[SearchResult] | None = N
     for page in tuple(official_pages):
         official_pages.extend(fetch_site_discovery_pages(page, keyword))
 
+    pia_events = pia_matching_events(keyword, search_pia(keyword), strict=True)
+    if search_error is not None and not pia_events:
+        raise search_error
+    # Pages of a listed Pia event are not read: the listing states its rounds'
+    # dates, and the pages put show dates next to sale names.
+    listed = frozenset().union(*(pia_listed_codes(event) for event in pia_events))
     event_info = build_event_info(keyword, official_pages)
     rounds: list[TicketRound] = []
     for page in official_pages:
-        rounds.extend(extract_ticket_rounds_for_page(page))
-    rounds.extend(fetch_ticket_link_rounds(event_info.ticket_links))
-    pia_events = pia_matching_events(keyword, search_pia(keyword))
-    if search_error is not None and not pia_events:
-        raise search_error
+        if not pia_event_codes(page.url) & listed:
+            rounds.extend(extract_ticket_rounds_for_page(page))
+    rounds.extend(
+        fetch_ticket_link_rounds([link for link in event_info.ticket_links if not pia_event_codes(link.url) & listed])
+    )
     event_info, pia_rounds = with_pia_listings(event_info, pia_events)
     rounds.extend(pia_rounds)
     rounds = list(clear_performance_window_rounds(rounds, event_info.event_dates))
@@ -150,7 +156,12 @@ def with_pia_listings(event_info: EventInfo, events: Sequence[PiaEvent]) -> tupl
     if not events:
         return event_info, []
     seen = {link.url for link in event_info.ticket_links}
-    links = tuple(Link("チケットぴあ", event.url) for event in events if event.url not in seen)
+    seen_codes = frozenset().union(*(pia_event_codes(link.url) for link in event_info.ticket_links))
+    links = tuple(
+        Link("チケットぴあ", event.url)
+        for event in events
+        if event.url not in seen and not pia_event_codes(event.url) & seen_codes
+    )
     return dataclasses.replace(event_info, ticket_links=event_info.ticket_links + links), pia_event_rounds(list(events))
 
 
@@ -169,11 +180,15 @@ def pia_event_key(url: str) -> tuple[str, str] | None:
 
 
 def pia_listing_for_page(keyword: str, url: str) -> list[PiaEvent]:
-    """The Pia listing of the event page at ``url``, found by searching its title."""
-    key = pia_event_key(url)
-    if key is None or not keyword:
+    """The Pia listing of the event page at ``url``, found by searching its title.
+
+    The page may name the event by either code (``eventBundleCd`` or
+    ``eventCd``), so any code the listing uses counts.
+    """
+    if pia_event_key(url) is None or not keyword:
         return []
-    return [event for event in search_pia(keyword) if pia_event_key(event.url) == key]
+    codes = pia_event_codes(url)
+    return [event for event in search_pia(keyword) if codes & pia_listed_codes(event)]
 
 
 def fetch_ticket_link_rounds(links: Sequence[Link]) -> list[TicketRound]:

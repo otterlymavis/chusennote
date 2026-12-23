@@ -30,7 +30,7 @@ from .models import (
     SearchResult,
 )
 from .netio import parse_page, request_html, request_json
-from .pia import PIA_MAX_EVENTS, PiaEvent, pia_event_summary, search_pia
+from .pia import PIA_MAX_EVENTS, PiaEvent, pia_event_summary, pia_keyword_matches, search_pia
 from .util import clean_text, hostname, is_ticket_url, is_web_url
 
 
@@ -269,13 +269,17 @@ def page_matches_keyword(keyword: str, page: Page) -> bool:
     return keyword_matches_text(keyword, title_and_intro)
 
 
-def pia_matching_events(keyword: str, events: Sequence[PiaEvent], limit: int = PIA_MAX_EVENTS) -> list[PiaEvent]:
+def pia_matching_events(
+    keyword: str, events: Sequence[PiaEvent], limit: int = PIA_MAX_EVENTS, strict: bool = False
+) -> list[PiaEvent]:
     """Pia events whose title or round titles match ``keyword`` (Pia's own
-    search also returns loosely related events)."""
+    search also returns loosely related events). ``strict``, for watches whose
+    rounds and reminders come from the match, needs every word of the keyword."""
+    matches = pia_keyword_matches if strict else keyword_matches_text
     matched: list[PiaEvent] = []
     for event in events:
         text = " ".join([event.title, *(sale.title for sale in event.sales)])
-        if keyword_matches_text(keyword, text):
+        if matches(keyword, text):
             matched.append(event)
         if len(matched) >= limit:
             break

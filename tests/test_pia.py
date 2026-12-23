@@ -256,3 +256,99 @@ def test_keyword_watch_still_fails_when_neither_web_nor_pia_answers(monkeypatch)
     monkeypatch.setattr(lm.pipeline, "search_web", refused)
     with pytest.raises(OSError, match="refused"):
         lm.build_blocks("星の劇場")
+
+
+def test_search_pia_is_empty_when_pias_charset_is_unknown(monkeypatch):
+    def unreadable(url, params=None):
+        raise LookupError("unknown encoding: Windows-31J")
+
+    monkeypatch.setattr(pia, "request_html", unreadable)
+    assert pia.search_pia("星の劇場") == []
+
+
+def test_search_pia_is_empty_on_a_cut_off_answer(monkeypatch):
+    import http.client
+
+    def cut_off(url, params=None):
+        raise http.client.IncompleteRead(b"<section")
+
+    monkeypatch.setattr(pia, "request_html", cut_off)
+    assert pia.search_pia("星の劇場") == []
+
+
+def test_strict_matching_needs_every_word_of_the_keyword():
+    events = pia.parse_pia_listings(PIA_LISTING)
+    # Loose matching (search results) accepts one shared word...
+    assert [event.title for event in lm.pia_matching_events("月夜のコンサート 星の劇場", events)] == [
+        "ミュージカル「星の劇場」",
+        "月夜のコンサート２０２７",
+    ]
+    # ...but a watch only takes events that carry the whole keyword.
+    assert lm.pia_matching_events("月夜のコンサート 星の劇場", events, strict=True) == []
+    assert [event.title for event in lm.pia_matching_events("月夜 2027", events, strict=True)] == [
+        "月夜のコンサート２０２７"
+    ]
+    assert lm.pia_keyword_matches("雪の祭典", "雪の祭典 & ステージ")
+    assert not lm.pia_keyword_matches("ABC ツアー 2026", "XYZ ツアー２０２６")
+    assert not lm.pia_keyword_matches("  ", "anything")
+
+
+def test_keyword_watch_skips_unrelated_pia_events_that_share_a_word(monkeypatch):
+    serve_listing(monkeypatch)
+    blocks = lm.build_blocks("月夜のコンサート 星の劇場", search_results=[])
+    assert [ticket for ticket in blocks.ticket_info if ticket.source == "pia"] == []
+    assert not [link for link in blocks.general_info.ticket_links if "event.do" in link.url]
+
+
+def test_keyword_watch_does_not_read_pages_of_a_listed_pia_event(monkeypatch):
+    serve_listing(monkeypatch)
+    official_url = "https://star.example/"
+    pia_page_url = "https://t.pia.jp/pia/event/event.do?eventBundleCd=b0000001"
+    official_html = (
+        "<html><head><title>ミュージカル「星の劇場」 公式</title></head><body><h1>ミュージカル「星の劇場」</h1>"
+        f'<p>公演日 2027/2/10</p><a href="{pia_page_url}">チケットぴあ</a></body></html>'
+    )
+    fetched = []
+
+    def fake_fetch_page(url):
+        fetched.append(url)
+        if url == official_url:
+            return lm.parse_page(url, official_html)
+        raise OSError(f"unexpected fetch {url}")
+
+    monkeypatch.setattr(lm.pipeline, "fetch_page", fake_fetch_page)
+    monkeypatch.setattr(lm.pipeline, "fetch_site_discovery_pages", lambda page, keyword, limit=4: [])
+    results = [lm.SearchResult("ミュージカル「星の劇場」 公式", official_url, "公式サイト")]
+    blocks = lm.build_blocks("星の劇場", search_results=results)
+
+    assert pia_page_url not in fetched
+    pia_links = [link.url for link in blocks.general_info.ticket_links if lm.pia_event_codes(link.url)]
+    # The official page's https link stands; the listing's http copy is not added.
+    assert pia_links == [pia_page_url]
+    assert sorted(ticket.name for ticket in blocks.ticket_info if ticket.source == "pia") == [
+        "2次受付〔東京・大阪〕",
+        "3次受付",
+        "一般発売",
+    ]
+
+
+def test_pia_event_codes_and_listed_codes():
+    assert lm.pia_event_codes("https://ticket.pia.jp/pia/ticketInformation.do?eventCd=2000001&rlsCd=001") == {
+        ("eventCd", "2000001")
+    }
+    assert lm.pia_event_codes("https://ticket.pia.jp/pia/ticketInformation.do?eventCd=&lotRlsCd=1") == set()
+    assert lm.pia_event_codes("https://example.com/event.do?eventCd=9") == set()
+    star = pia.parse_pia_listings(PIA_LISTING)[0]
+    assert lm.pia_listed_codes(star) == {("eventBundleCd", "b0000001"), ("eventCd", "2000001")}
+
+
+def test_watching_a_pia_page_by_its_other_code_still_uses_the_listing(monkeypatch):
+    serve_listing(monkeypatch)
+    # The listing heads this event by eventBundleCd; its sale rows carry eventCd.
+    url = "https://t.pia.jp/pia/event/event.do?eventCd=2000001"
+    page_html = "<html><head><title>ミュージカル「星の劇場」</title></head><body><p>一般発売 2027/2/10(水)</p></body></html>"
+    monkeypatch.setattr(lm.pipeline, "fetch_page", lambda page_url: lm.parse_page(page_url, page_html))
+    monkeypatch.setattr(lm.pipeline, "fetch_site_discovery_pages", lambda page, keyword, limit=4: [])
+    blocks = lm.build_exact_event_blocks("ミュージカル「星の劇場」", "", url)
+    general = next(ticket for ticket in blocks.ticket_info if ticket.name == "一般発売")
+    assert general.general_sale_date == "2027-01-23"

@@ -395,8 +395,30 @@ class EngineGoldenTest {
     @Test
     fun piaMatchingEvents() = replay("pia_matching_events") { args, kwargs, result ->
         val limit = int(arg(args, kwargs, 2, "limit")) ?: Pia.MAX_EVENTS
-        val got = Pia.matchingEvents(str(args[0]) ?: "", piaEvents(args[1]), limit)
+        val strict = arg(args, kwargs, 3, "strict")?.let { bool(it) } ?: false
+        val got = Pia.matchingEvents(str(args[0]) ?: "", piaEvents(args[1]), limit, strict)
         if (got == piaEvents(result)) null else "got ${got.map { it.title }} want ${piaEvents(result).map { it.title }}"
+    }
+
+    @Test
+    fun piaKeywordMatches() = replay("pia_keyword_matches") { args, _, result ->
+        val got = Pia.keywordMatches(str(args[0]) ?: "", str(args[1]) ?: "")
+        if (got == bool(result)) null else "${args[0].pyRepr} in ${args[1].pyRepr} got $got"
+    }
+
+    private fun codePairs(value: JSONValue): Set<Pair<String, String>> =
+        (value.arrayValue ?: emptyList()).mapNotNull { it.arrayValue }.map { (str(it[0]) ?: "") to (str(it[1]) ?: "") }.toSet()
+
+    @Test
+    fun piaEventCodes() = replay("pia_event_codes") { args, _, result ->
+        val got = Pia.eventCodes(str(args[0]) ?: "")
+        if (got == codePairs(result)) null else "${args[0].pyRepr} got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun piaListedCodes() = replay("pia_listed_codes") { args, _, result ->
+        val got = Pia.listedCodes(piaEvent(args[0]))
+        if (got == codePairs(result)) null else "got $got want ${result.pyRepr}"
     }
 
     @Test

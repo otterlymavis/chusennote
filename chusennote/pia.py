@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import dataclasses
 import html
+import http.client
 import re
+import unicodedata
+import urllib.parse
 
 from .models import TicketRound
 from .netio import request_html
@@ -162,7 +165,9 @@ def search_pia(keyword: str) -> list[PiaEvent]:
         return []
     try:
         return parse_pia_listings(request_html(PIA_SEARCH_URL, pia_search_params(keyword)))
-    except (OSError, ValueError):
+    # LookupError: a charset Python cannot decode; HTTPException: a cut-off
+    # or malformed response.
+    except (OSError, ValueError, LookupError, http.client.HTTPException):
         return []
 
 
@@ -247,3 +252,39 @@ def pia_event_summary(event: PiaEvent) -> str:
         if sale.venues:
             parts.append("、".join(sale.venues[:2]))
     return " · ".join(part for part in parts if part)
+
+
+def pia_normalize(value: str) -> str:
+    """Lower case, full-width forms folded (Pia writes ``２０２７``)."""
+    return clean_text(unicodedata.normalize("NFKC", value)).lower()
+
+
+def pia_keyword_matches(keyword: str, text: str) -> bool:
+    """Strict match for watches: the whole keyword, or every word of it."""
+    normalized_keyword = pia_normalize(keyword)
+    haystack = pia_normalize(text)
+    if not normalized_keyword:
+        return False
+    if normalized_keyword in haystack:
+        return True
+    return all(token in haystack for token in normalized_keyword.split(" ") if token)
+
+
+def pia_event_codes(url: str) -> frozenset[tuple[str, str]]:
+    """The Pia event codes (``eventBundleCd``/``eventCd``) a Pia URL names."""
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    if host not in {"t.pia.jp", "ticket.pia.jp"}:
+        return frozenset()
+    query = urllib.parse.parse_qs(parsed.query)
+    return frozenset(
+        (name, value) for name in ("eventBundleCd", "eventCd") for value in query.get(name, []) if value
+    )
+
+
+def pia_listed_codes(event: PiaEvent) -> frozenset[tuple[str, str]]:
+    """Every event code an event's listing uses: its page and its sale rows."""
+    codes = set(pia_event_codes(event.url))
+    for sale in event.sales:
+        codes |= pia_event_codes(sale.url)
+    return frozenset(codes)

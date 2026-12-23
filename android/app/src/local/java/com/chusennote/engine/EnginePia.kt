@@ -210,11 +210,12 @@ object Pia {
     }
 
     /** Pia events whose title or round titles match `keyword`. */
-    fun matchingEvents(keyword: String, events: List<PiaEvent>, limit: Int = MAX_EVENTS): List<PiaEvent> {
+    fun matchingEvents(keyword: String, events: List<PiaEvent>, limit: Int = MAX_EVENTS, strict: Boolean = false): List<PiaEvent> {
         val matched = ArrayList<PiaEvent>()
         for (event in events) {
             val haystack = (listOf(event.title) + event.sales.map { it.title }).joinToString(" ")
-            if (EngineSearch.keywordMatchesText(keyword, haystack)) matched.add(event)
+            val matches = if (strict) keywordMatches(keyword, haystack) else EngineSearch.keywordMatchesText(keyword, haystack)
+            if (matches) matched.add(event)
             if (matched.size >= limit) break
         }
         return matched
@@ -222,6 +223,34 @@ object Pia {
 
     fun searchResults(events: List<PiaEvent>): List<EngineSearchResult> =
         events.map { EngineSearchResult(it.title, it.url, eventSummary(it)) }
+
+    /** Lower case, full-width forms folded (Pia writes `２０２７`). */
+    fun normalize(value: String): String =
+        EngineText.clean(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)).pyLower
+
+    /** Strict match for watches: the whole keyword, or every word of it. */
+    fun keywordMatches(keyword: String, text: String): Boolean {
+        val normalizedKeyword = normalize(keyword)
+        val haystack = normalize(text)
+        if (normalizedKeyword.isEmpty()) return false
+        if (haystack.pyContains(normalizedKeyword)) return true
+        return normalizedKeyword.split(" ").filter { it.isNotEmpty() }.all { haystack.pyContains(it) }
+    }
+
+    /** The Pia event codes (`eventBundleCd`/`eventCd`) a Pia URL names. */
+    fun eventCodes(url: String): Set<Pair<String, String>> {
+        val parsed = PyURL.parseOrEmpty(url)
+        val host = parsed.netloc.pyLower.removingPrefix("www.")
+        if (host !in setOf("t.pia.jp", "ticket.pia.jp")) return emptySet()
+        val query = PyQuote.parseQS(parsed.query)
+        return listOf("eventBundleCd", "eventCd").flatMap { name ->
+            (query[name] ?: emptyList()).filter { it.isNotEmpty() }.map { name to it }
+        }.toSet()
+    }
+
+    /** Every event code an event's listing uses: its page and its sale rows. */
+    fun listedCodes(event: PiaEvent): Set<Pair<String, String>> =
+        eventCodes(event.url) + event.sales.flatMap { eventCodes(it.url) }
 
     /** Identifies a Pia event page by its event code, whatever the host or scheme. */
     fun eventKey(url: String): Pair<String, String>? {
