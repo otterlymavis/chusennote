@@ -1360,7 +1360,7 @@ def make_web_handler(db_path: str) -> type[http.server.BaseHTTPRequestHandler]:
                 try:
                     keyword = validated_keyword(query.get("keyword", [""])[0])
                     limit = bounded_query_int(query, "limit", 6, EVENT_SEARCH_LIMIT_MAX)
-                    results = search_web(keyword, limit=limit)
+                    results = search_events(keyword, limit=limit)
                 except (OSError, ValueError, QueryParameterError) as error:
                     json_response(self, {"error": str(error)}, status=400)
                     return
@@ -1531,7 +1531,7 @@ def make_web_handler(db_path: str) -> type[http.server.BaseHTTPRequestHandler]:
             elif path == "/event/search":
                 try:
                     keyword = validated_keyword(form.get("keyword", ""))
-                    results = search_web(keyword, limit=6)
+                    results = search_events(keyword, limit=6)
                 except (OSError, ValueError) as error:
                     html_response(self, render_web_page(db_path, event_search_keyword=keyword, event_search_error=str(error), user_id=self.browser_user_id()))
                     return

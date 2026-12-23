@@ -52,6 +52,13 @@ FUNCTIONS = [
     "stable_hash",
     "lifecycle_alerts_for_round",
     "subscription_occasions",
+    "parse_pia_listings",
+    "parse_pia_venues",
+    "pia_round_name",
+    "pia_sale_round",
+    "pia_event_summary",
+    "pia_matching_events",
+    "pia_event_key",
 ]
 
 

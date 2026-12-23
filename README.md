@@ -393,6 +393,29 @@ From the official pages, the app extracts:
 
 If no ticket links are found, the app adds fallback search links for Pia, eplus, and Lawson Ticket.
 
+#### Direct search on Pia
+
+The app also searches チケットぴあ itself (`chusennote/pia.py`), through the
+result list Pia's own search page loads (`t.pia.jp/pia/rlsInfo.do`); Pia's
+robots.txt does not restrict it, and requests carry the app's own user agent.
+
+- Find Event Page lists matching Pia events after the web results, with each
+  event's sale status, dates and venues. If the web search engines refuse the
+  request, Pia's results are still shown.
+- A keyword watch adds the matching Pia events as ticket links and turns their
+  listed sales into rounds: an open lottery (`抽選受付中`) with its closing date,
+  an upcoming lottery (`抽選受付前`) with its application window, and an
+  upcoming general sale (`発売前`) with its sale date. Sales that are on sale
+  now, sold out or closed add no round. Pia does not list when an open lottery
+  started, so that date stays unknown rather than guessed.
+- Watching a Pia event page uses the same listing for its rounds, because the
+  event page itself shows performance dates next to the sale names.
+
+eplus and Lawson Ticket stay as plain search links: eplus's robots.txt
+disallows its search pages (`/sf/search`), and Lawson Ticket refuses requests
+that do not come from a browser. The app does not disguise itself as a browser
+to get around either.
+
 ### 3. Build the Ticket / lottery info block
 
 From each ticket link, the app looks for Japanese ticketing phrases such as:

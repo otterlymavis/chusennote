@@ -379,6 +379,80 @@ final class EngineGoldenTests: XCTestCase {
             return got == result.stringValue ? nil : "got \(got)"
         }
     }
+
+    // MARK: Pia
+
+    static func piaSale(_ value: JSONValue) -> PiaSale {
+        PiaSale(
+            title: value["title"]?.stringValue ?? "", url: value["url"]?.stringValue ?? "",
+            status: value["status"]?.stringValue ?? "", period: value["period"]?.stringValue ?? "",
+            startDate: value["start_date"]?.stringValue, endDate: value["end_date"]?.stringValue,
+            venues: strings(value["venues"])
+        )
+    }
+
+    static func piaEvent(_ value: JSONValue) -> PiaEvent {
+        PiaEvent(
+            title: value["title"]?.stringValue ?? "", url: value["url"]?.stringValue ?? "",
+            sales: (value["sales"]?.arrayValue ?? []).map(piaSale)
+        )
+    }
+
+    static func piaEvents(_ value: JSONValue?) -> [PiaEvent] { (value?.arrayValue ?? []).map(piaEvent) }
+
+    func testParsePiaListings() {
+        replay("parse_pia_listings") { args, _, result in
+            let got = Pia.parseListings(args[0].stringValue ?? "")
+            let want = Self.piaEvents(result)
+            return got == want ? nil : "got \(got)\nwant \(want)"
+        }
+    }
+
+    func testParsePiaVenues() {
+        replay("parse_pia_venues") { args, _, result in
+            let got = Pia.parseVenues(args[0].stringValue ?? "")
+            return got == Self.strings(result) ? nil : "got \(got) want \(result.pyRepr)"
+        }
+    }
+
+    func testPiaRoundName() {
+        replay("pia_round_name") { args, _, result in
+            let got = Pia.roundName(Self.piaSale(args[0]))
+            return got == result.stringValue ? nil : "got \(got) want \(result.pyRepr)"
+        }
+    }
+
+    func testPiaSaleRound() {
+        replay("pia_sale_round") { args, _, result in
+            let got = Pia.saleRound(Self.piaSale(args[0]))
+            if result == .null { return got.map { "got \(Self.describe($0)) want None" } }
+            return Self.compareRounds(got.map { [$0] } ?? [], .array([result]))
+        }
+    }
+
+    func testPiaEventSummary() {
+        replay("pia_event_summary") { args, _, result in
+            let got = Pia.eventSummary(Self.piaEvent(args[0]))
+            return got == result.stringValue ? nil : "got \(got) want \(result.pyRepr)"
+        }
+    }
+
+    func testPiaMatchingEvents() {
+        replay("pia_matching_events") { args, kwargs, result in
+            let limit = Self.arg(args, kwargs, 2, "limit")?.intValue ?? Pia.maxEvents
+            let got = Pia.matchingEvents(args[0].stringValue ?? "", Self.piaEvents(args[1]), limit: limit)
+            let want = Self.piaEvents(result)
+            return got == want ? nil : "got \(got.map(\.title)) want \(want.map(\.title))"
+        }
+    }
+
+    func testPiaEventKey() {
+        replay("pia_event_key") { args, _, result in
+            let got = Pia.eventKey(args[0].stringValue ?? "")
+            let want = result.arrayValue.map { $0.compactMap(\.stringValue) }
+            return got == want ? nil : "got \(String(describing: got)) want \(result.pyRepr)"
+        }
+    }
 }
 
 extension JSONValue {
@@ -407,4 +481,5 @@ extension JSONValue {
         if case let .bool(value) = self { return value }
         return nil
     }
+
 }

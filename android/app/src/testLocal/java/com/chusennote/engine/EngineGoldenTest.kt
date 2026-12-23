@@ -105,6 +105,16 @@ class EngineGoldenTest {
 
         fun searchResult(value: JSONValue) =
             EngineSearchResult(str(value["title"]) ?: "", str(value["url"]) ?: "", str(value["snippet"]) ?: "")
+
+        fun piaSale(value: JSONValue) = PiaSale(
+            str(value["title"]) ?: "", str(value["url"]) ?: "", str(value["status"]) ?: "", str(value["period"]) ?: "",
+            str(value["start_date"]), str(value["end_date"]), strings(value["venues"]),
+        )
+
+        fun piaEvent(value: JSONValue) =
+            PiaEvent(str(value["title"]) ?: "", str(value["url"]) ?: "", (value["sales"]?.arrayValue ?: emptyList()).map { piaSale(it) })
+
+        fun piaEvents(value: JSONValue?): List<PiaEvent> = (value?.arrayValue ?: emptyList()).map { piaEvent(it) }
     }
 
     @After
@@ -345,5 +355,54 @@ class EngineGoldenTest {
     fun stableHash() = replay("stable_hash") { args, _, result ->
         val got = EngineText.stableHash(str(args[0]) ?: "")
         if (got == str(result)) null else "got $got"
+    }
+
+    @Test
+    fun parsePiaListings() = replay("parse_pia_listings") { args, _, result ->
+        val got = Pia.parseListings(str(args[0]) ?: "")
+        val want = piaEvents(result)
+        if (got == want) null else "got $got\nwant $want"
+    }
+
+    @Test
+    fun parsePiaVenues() = replay("parse_pia_venues") { args, _, result ->
+        val got = Pia.parseVenues(str(args[0]) ?: "")
+        if (got == strings(result)) null else "got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun piaRoundName() = replay("pia_round_name") { args, _, result ->
+        val got = Pia.roundName(piaSale(args[0]))
+        if (got == str(result)) null else "got $got want ${str(result)}"
+    }
+
+    @Test
+    fun piaSaleRound() = replay("pia_sale_round") { args, _, result ->
+        val got = Pia.saleRound(piaSale(args[0]))
+        if (result == JSONValue.Null) {
+            if (got == null) null else "got ${describe(got)} want None"
+        } else {
+            compareRounds(listOfNotNull(got), JSONValue.Arr(listOf(result)))
+        }
+    }
+
+    @Test
+    fun piaEventSummary() = replay("pia_event_summary") { args, _, result ->
+        val got = Pia.eventSummary(piaEvent(args[0]))
+        if (got == str(result)) null else "got $got want ${str(result)}"
+    }
+
+    @Test
+    fun piaMatchingEvents() = replay("pia_matching_events") { args, kwargs, result ->
+        val limit = int(arg(args, kwargs, 2, "limit")) ?: Pia.MAX_EVENTS
+        val got = Pia.matchingEvents(str(args[0]) ?: "", piaEvents(args[1]), limit)
+        if (got == piaEvents(result)) null else "got ${got.map { it.title }} want ${piaEvents(result).map { it.title }}"
+    }
+
+    @Test
+    fun piaEventKey() = replay("pia_event_key") { args, _, result ->
+        val got = Pia.eventKey(str(args[0]) ?: "")
+        val want = result.arrayValue?.let { (str(it[0]) ?: "") to (str(it[1]) ?: "") }
+        if (got == want) null else "got $got want ${result.pyRepr}"
     }
 }

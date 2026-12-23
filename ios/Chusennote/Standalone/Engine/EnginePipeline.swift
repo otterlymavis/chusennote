@@ -35,6 +35,42 @@ struct EnginePipeline: Sendable {
         try await EngineSearch.searchWeb(keyword, limit: limit, config: searchConfig, network: network)
     }
 
+    func searchPia(_ keyword: String) async -> [PiaEvent] {
+        await Pia.search(keyword, network: network)
+    }
+
+    /// Candidate event pages: web results first, then matching Pia events.
+    /// Pia is asked even when the web search fails, so there are results
+    /// whenever Pia sells the event.
+    func searchEvents(_ keyword: String, limit: Int = 6) async throws -> [EngineSearchResult] {
+        let piaResults = Pia.searchResults(Pia.matchingEvents(keyword, await searchPia(keyword), limit: min(Pia.maxEvents, limit)))
+        let webResults: [EngineSearchResult]
+        do {
+            webResults = try await searchWeb(keyword, limit: max(1, limit - piaResults.count))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if !piaResults.isEmpty { return Array(piaResults.prefix(limit)) }
+            throw error
+        }
+        let seen = Set(webResults.map(\.url))
+        return Array((webResults + piaResults.filter { !seen.contains($0.url) }).prefix(limit))
+    }
+
+    /// Adds Pia events as ticket links and returns their listed sale rounds.
+    func withPiaListings(_ info: inout EventInfo, _ events: [PiaEvent]) -> [EngineRound] {
+        guard !events.isEmpty else { return [] }
+        let seen = Set(info.ticketLinks.map(\.url))
+        info.ticketLinks += events.filter { !seen.contains($0.url) }.map { EngineLink(label: "チケットぴあ", url: $0.url) }
+        return Pia.eventRounds(events)
+    }
+
+    /// The Pia listing of the event page at `url`, found by searching its title.
+    func piaListingForPage(_ keyword: String, url: String) async -> [PiaEvent] {
+        guard let key = Pia.eventKey(url), !keyword.isEmpty else { return [] }
+        return await searchPia(keyword).filter { Pia.eventKey($0.url) == key }
+    }
+
     // MARK: Site discovery (RSS/Atom/sitemap)
 
     static func samePublicSite(_ baseURL: String, _ candidateURL: String) -> Bool {
@@ -106,12 +142,28 @@ struct EnginePipeline: Sendable {
     }
 
     func buildBlocks(_ keyword: String, searchResults: [EngineSearchResult]? = nil) async throws -> AppBlocks {
-        let results: [EngineSearchResult]
-        if let searchResults { results = searchResults } else { results = try await searchWeb(keyword) }
+        // Search engines often refuse automated requests; Pia can still find
+        // the event, so a failed web search only fails the watch when Pia has nothing.
+        var results: [EngineSearchResult] = []
+        var searchError: Error?
+        if let searchResults {
+            results = searchResults
+        } else {
+            do {
+                results = try await searchWeb(keyword)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                searchError = error
+            }
+        }
         let pages = await officialPages(keyword, results: results)
-        let info = Extract.buildEventInfo(keyword, pages)
+        var info = Extract.buildEventInfo(keyword, pages)
         var rounds = pages.flatMap(Extract.extractTicketRoundsForPage)
         rounds += await fetchTicketLinkRounds(info.ticketLinks)
+        let piaEvents = Pia.matchingEvents(keyword, await searchPia(keyword))
+        if let searchError, piaEvents.isEmpty { throw searchError }
+        rounds += withPiaListings(&info, piaEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))
     }
@@ -128,8 +180,13 @@ struct EnginePipeline: Sendable {
         let pages = [page] + (await fetchSiteDiscoveryPages(page, keyword: eventKeyword))
         var info = Extract.buildEventInfo(eventKeyword, pages)
         if (info.title ?? "").isEmpty { info.title = !title.isEmpty ? title : page.title }
-        var rounds = pages.flatMap(Extract.extractTicketRoundsForPage)
+        // A Pia event page: its search listing states each round's dates,
+        // which reading the event page itself gets wrong.
+        let piaListing = await piaListingForPage(eventKeyword, url: url)
+        var rounds = pages.filter { piaListing.isEmpty || Pia.eventKey($0.url) == nil }
+            .flatMap(Extract.extractTicketRoundsForPage)
         rounds += await fetchTicketLinkRounds(info.ticketLinks)
+        rounds += Pia.eventRounds(piaListing)
         if !snippet.isEmpty && (info.summary ?? "").isEmpty { info.summary = snippet }
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))

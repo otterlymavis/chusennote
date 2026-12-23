@@ -26,6 +26,7 @@ from chusennote import (  # noqa: F401  (re-exported for monkeypatch targets)
     models,
     netio,
     notifications,
+    pia,
     pipeline,
     preflight,
     read_models,
@@ -38,6 +39,7 @@ from chusennote import (  # noqa: F401  (re-exported for monkeypatch targets)
 from chusennote.models import *  # noqa: F401,F403
 from chusennote.util import *  # noqa: F401,F403
 from chusennote.netio import *  # noqa: F401,F403
+from chusennote.pia import *  # noqa: F401,F403
 from chusennote.search import *  # noqa: F401,F403
 from chusennote.extract import *  # noqa: F401,F403
 from chusennote.schema import *  # noqa: F401,F403

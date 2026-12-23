@@ -108,6 +108,42 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
     fun searchWeb(keyword: String, limit: Int = 8): List<EngineSearchResult> =
         EngineSearch.searchWeb(keyword, limit, searchConfig, network)
 
+    fun searchPia(keyword: String): List<PiaEvent> = Pia.search(keyword, network)
+
+    /**
+     * Candidate event pages: web results first, then matching Pia events.
+     * Pia is asked even when the web search fails, so there are results
+     * whenever Pia sells the event.
+     */
+    fun searchEvents(keyword: String, limit: Int = 6): List<EngineSearchResult> {
+        val piaResults = Pia.searchResults(Pia.matchingEvents(keyword, searchPia(keyword), minOf(Pia.MAX_EVENTS, limit)))
+        val webResults = try {
+            searchWeb(keyword, maxOf(1, limit - piaResults.size))
+        } catch (error: InterruptedException) {
+            throw error
+        } catch (error: Exception) {
+            if (piaResults.isNotEmpty()) return piaResults.take(limit)
+            throw error
+        }
+        val seen = webResults.map { it.url }.toSet()
+        return (webResults + piaResults.filter { it.url !in seen }).take(limit)
+    }
+
+    /** Adds Pia events as ticket links and their listed sale rounds. */
+    fun withPiaListings(info: EventInfo, events: List<PiaEvent>): List<EngineRound> {
+        if (events.isEmpty()) return emptyList()
+        val seen = info.ticketLinks.map { it.url }.toSet()
+        info.ticketLinks = info.ticketLinks + events.filter { it.url !in seen }.map { EngineLink("チケットぴあ", it.url) }
+        return Pia.eventRounds(events)
+    }
+
+    /** The Pia listing of the event page at `url`, found by searching its title. */
+    fun piaListingForPage(keyword: String, url: String): List<PiaEvent> {
+        val key = Pia.eventKey(url) ?: return emptyList()
+        if (keyword.isEmpty()) return emptyList()
+        return searchPia(keyword).filter { Pia.eventKey(it.url) == key }
+    }
+
     // MARK: Site discovery (RSS/Atom/sitemap)
 
     fun fetchSiteDiscoveryPages(page: EnginePage, keyword: String, limit: Int = 4): List<EnginePage> {
@@ -162,10 +198,23 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
     }
 
     fun buildBlocks(keyword: String, searchResults: List<EngineSearchResult>? = null): AppBlocks {
-        val results = searchResults ?: searchWeb(keyword)
+        // Search engines often refuse automated requests; Pia can still find
+        // the event, so a failed web search only fails the watch when Pia has nothing.
+        var searchError: Exception? = null
+        val results = searchResults ?: try {
+            searchWeb(keyword)
+        } catch (error: InterruptedException) {
+            throw error
+        } catch (error: Exception) {
+            searchError = error
+            emptyList()
+        }
         val pages = officialPages(keyword, results)
         val info = Extract.buildEventInfo(keyword, pages)
         var rounds = pages.flatMap { Extract.extractTicketRoundsForPage(it) } + fetchTicketLinkRounds(info.ticketLinks)
+        val piaEvents = Pia.matchingEvents(keyword, searchPia(keyword))
+        searchError?.let { if (piaEvents.isEmpty()) throw it }
+        rounds = rounds + withPiaListings(info, piaEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))
     }
@@ -182,7 +231,12 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
         val pages = listOf(page) + fetchSiteDiscoveryPages(page, eventKeyword)
         val info = Extract.buildEventInfo(eventKeyword, pages)
         if (info.title.isNullOrEmpty()) info.title = title.ifEmpty { page.title }
-        var rounds = pages.flatMap { Extract.extractTicketRoundsForPage(it) } + fetchTicketLinkRounds(info.ticketLinks)
+        // A Pia event page: its search listing states each round's dates,
+        // which reading the event page itself gets wrong.
+        val piaListing = piaListingForPage(eventKeyword, url)
+        var rounds = pages.filter { piaListing.isEmpty() || Pia.eventKey(it.url) == null }
+            .flatMap { Extract.extractTicketRoundsForPage(it) } +
+            fetchTicketLinkRounds(info.ticketLinks) + Pia.eventRounds(piaListing)
         if (snippet.isNotEmpty() && info.summary.isNullOrEmpty()) info.summary = snippet
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))

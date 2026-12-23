@@ -5053,7 +5053,7 @@ def test_invalid_watch_identity_returns_controlled_cli_and_http_errors(tmp_path,
         search_called = True
         return ()
 
-    monkeypatch.setattr(lm.web, "search_web", fail_search)
+    monkeypatch.setattr(lm.web, "search_events", fail_search)
     server = lm.create_web_server(db_path, 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -6051,7 +6051,7 @@ def test_web_event_search_adds_exact_event_with_detail_link(tmp_path, monkeypatc
     db_path = tmp_path / "chusennote.sqlite3"
     monkeypatch.setattr(
         lm.web,
-        "search_web",
+        "search_events",
         lambda keyword, limit=8: (
             lm.SearchResult("Example Musical Official", "https://official.example/stage", "official event page"),
         ),
@@ -6107,7 +6107,7 @@ def test_api_event_search_adds_exact_event(tmp_path, monkeypatch):
     db_path = tmp_path / "chusennote.sqlite3"
     monkeypatch.setattr(
         lm.web,
-        "search_web",
+        "search_events",
         lambda keyword, limit=6: (
             lm.SearchResult("Example Musical Official", "https://official.example/stage", "official event page"),
         ),
@@ -6916,7 +6916,7 @@ def test_web_bounds_query_fields_and_read_limits(tmp_path, monkeypatch):
         seen_search_limits.append(limit)
         return ()
 
-    monkeypatch.setattr(lm.web, "search_web", fake_search)
+    monkeypatch.setattr(lm.web, "search_events", fake_search)
     server = lm.create_web_server(db_path, 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

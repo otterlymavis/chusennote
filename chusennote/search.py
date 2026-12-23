@@ -30,6 +30,7 @@ from .models import (
     SearchResult,
 )
 from .netio import parse_page, request_html, request_json
+from .pia import PIA_MAX_EVENTS, PiaEvent, pia_event_summary, search_pia
 from .util import clean_text, hostname, is_ticket_url, is_web_url
 
 
@@ -266,3 +267,38 @@ def page_matches_keyword(keyword: str, page: Page) -> bool:
         structured_intro = json.dumps(page.structured_data, ensure_ascii=False, separators=(",", ":"))[:4000]
     title_and_intro = f"{page.title} {page.text[:1200]} {structured_intro}"
     return keyword_matches_text(keyword, title_and_intro)
+
+
+def pia_matching_events(keyword: str, events: Sequence[PiaEvent], limit: int = PIA_MAX_EVENTS) -> list[PiaEvent]:
+    """Pia events whose title or round titles match ``keyword`` (Pia's own
+    search also returns loosely related events)."""
+    matched: list[PiaEvent] = []
+    for event in events:
+        text = " ".join([event.title, *(sale.title for sale in event.sales)])
+        if keyword_matches_text(keyword, text):
+            matched.append(event)
+        if len(matched) >= limit:
+            break
+    return matched
+
+
+def pia_search_results(events: Sequence[PiaEvent]) -> list[SearchResult]:
+    return [SearchResult(title=event.title, url=event.url, snippet=pia_event_summary(event)) for event in events]
+
+
+def search_events(keyword: str, limit: int = 6) -> list[SearchResult]:
+    """Candidate event pages: web results first, then matching Pia events.
+
+    Pia is asked even when the web search fails (search engines often refuse
+    automated requests), so there are results whenever Pia sells the event.
+    """
+    pia_results = pia_search_results(pia_matching_events(keyword, search_pia(keyword), limit=min(PIA_MAX_EVENTS, limit)))
+    try:
+        web_results = search_web(keyword, limit=max(1, limit - len(pia_results)))
+    except (OSError, ValueError):
+        if pia_results:
+            return pia_results[:limit]
+        raise
+    seen = {result.url for result in web_results}
+    combined = web_results + [result for result in pia_results if result.url not in seen]
+    return combined[:limit]
