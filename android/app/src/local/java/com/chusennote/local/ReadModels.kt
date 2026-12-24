@@ -39,14 +39,14 @@ data class WatchSourceModel(
 }
 
 data class TicketRoundModel(
-    val name: String, val platform: String?, val url: String, val status: String, val statusLabel: String,
+    val name: String, val platform: String?, val platformLabel: String = "", val url: String, val status: String, val statusLabel: String,
     val applicationStartAt: String?, val applicationEndAt: String?, val resultsDate: String?, val generalSaleDate: String?,
     val paymentEndAt: String?, val tradeStartAt: String?, val tradeEndAt: String?, val scheduleLabel: String,
     val confidence: Int, val roundType: String, val roundTypeLabel: String, val membershipRequired: String,
     val membershipLabel: String, val evidence: String, val roundKey: String,
 ) {
     fun toJSON(): JSONObject = JSONObject()
-        .put("name", name).putOpt2("platform", platform).put("url", url).put("status", status).put("status_label", statusLabel)
+        .put("name", name).putOpt2("platform", platform).put("platform_label", platformLabel).put("url", url).put("status", status).put("status_label", statusLabel)
         .putOpt2("application_start_at", applicationStartAt).putOpt2("application_end_at", applicationEndAt)
         .putOpt2("results_date", resultsDate).putOpt2("general_sale_date", generalSaleDate)
         .putOpt2("payment_end_at", paymentEndAt).putOpt2("trade_start_at", tradeStartAt).putOpt2("trade_end_at", tradeEndAt)
@@ -180,6 +180,12 @@ object ReadModels {
     )
     val membershipLabels = mapOf("yes" to "Membership required", "no" to "No membership needed")
 
+    /** The names the ticket sites go by, for the engine's platform keys. */
+    val platformLabels = mapOf(
+        "pia" to "チケットぴあ", "eplus" to "イープラス", "lawson" to "ローチケ", "rakuten" to "楽天チケット",
+        "ticketboard" to "チケボ", "cnplayguide" to "CNプレイガイド", "toho-navi" to "東宝ナビザーブ", "tv-asahi-ticket" to "テレ朝チケット",
+    )
+
     fun cityForText(text: String): String {
         tourCityKeywords.firstOrNull { text.pyContains(it) }?.let { return it }
         return venueCityHints.firstOrNull { text.pyContains(it.first) }?.second ?: ""
@@ -216,6 +222,8 @@ object ReadModels {
 
     fun roundTypeLabel(value: String?): String = roundTypeLabels[value ?: ""] ?: ""
     fun membershipLabel(value: String?): String = membershipLabels[value ?: ""] ?: ""
+
+    fun platformLabel(value: String?): String = platformLabels[value ?: ""] ?: ""
 
     fun roundScheduleLabel(
         applicationStart: String?, applicationEnd: String?, results: String?, paymentEnd: String?,

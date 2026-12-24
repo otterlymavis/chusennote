@@ -472,6 +472,13 @@ final class EngineGoldenTests: XCTestCase {
         }
     }
 
+    func testPlatformLabel() {
+        replay("platform_label") { args, _, result in
+            let got = ReadModels.platformLabel(args.first?.stringValue)
+            return got == result.stringValue ? nil : "\(args.first?.pyRepr ?? "") got \(got) want \(result.pyRepr)"
+        }
+    }
+
     func testPiaEventKey() {
         replay("pia_event_key") { args, _, result in
             let got = Pia.eventKey(args[0].stringValue ?? "")

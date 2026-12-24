@@ -452,7 +452,7 @@ def render_event_detail_page(db_path: str, event_id: int, user_id: int = 0) -> s
         <li>
           <span class="round">
             <span class="title">{html.escape(str(ticket.get('name') or 'Ticket round'))}</span>
-            {meta_line(status_html(ticket.get("status"), ticket.get("status_label")), html.escape(clean_text(str(ticket.get("platform") or ticket.get("source") or ""))), html.escape(clean_text(str(ticket.get("membership_label") or ""))))}
+            {meta_line(status_html(ticket.get("status"), ticket.get("status_label")), html.escape(clean_text(str(ticket.get("platform_label") or ticket.get("platform") or ticket.get("source") or ""))), html.escape(clean_text(str(ticket.get("membership_label") or ""))))}
             {schedule_line}
             {evidence_line}
           </span>

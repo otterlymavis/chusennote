@@ -62,6 +62,7 @@ FUNCTIONS = [
     "pia_keyword_matches",
     "pia_event_codes",
     "pia_listed_codes",
+    "platform_label",
 ]
 
 

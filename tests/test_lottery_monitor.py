@@ -2274,6 +2274,12 @@ def test_round_type_and_membership_labels():
     assert lm.membership_label("yes") == "Membership required"
     assert lm.membership_label("no") == "No membership needed"
     assert lm.membership_label("unknown") == ""
+    assert lm.platform_label("pia") == "チケットぴあ"
+    assert lm.platform_label("lawson") == "ローチケ"
+    assert lm.platform_label("official") == ""
+    assert lm.platform_label(None) == ""
+    # Every ticket site the engine recognises, except e-get, has its name.
+    assert set(lm.TICKET_DOMAINS) - set(lm.PLATFORM_LABELS) == {"e-get"}
 
 
 def test_round_schedule_label_builds_when_to_act_line():
@@ -5549,8 +5555,8 @@ def test_event_detail_groups_lottery_rounds_by_ticket_website(tmp_path):
     detail = lm.render_event_detail_page(str(db_path), 1)
 
     # Rounds are grouped by ticket website, keeping membership-specific names.
-    assert "<span>pia</span>" in detail
-    assert "<span>eplus</span>" in detail
+    assert "<span>チケットぴあ</span>" in detail
+    assert "<span>イープラス</span>" in detail
     assert "先着先行 / ゴールド会員" in detail
     assert "プレオーダー / 無料会員" in detail
 
@@ -5585,8 +5591,8 @@ def test_event_detail_groups_touring_rounds_by_city(tmp_path):
     assert "Locations &amp; Tour Dates" in detail
     assert 'class="tour-list"' in detail
     # Lottery rounds are grouped by ticket website, not simplified by city.
-    assert "<span>pia</span>" in detail
-    assert "<span>tv-asahi-ticket</span>" in detail
+    assert "<span>チケットぴあ</span>" in detail
+    assert "<span>テレ朝チケット</span>" in detail
 
 
 def test_event_detail_renders_official_resale_dates_and_status(tmp_path):

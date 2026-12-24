@@ -427,4 +427,10 @@ class EngineGoldenTest {
         val want = result.arrayValue?.let { (str(it[0]) ?: "") to (str(it[1]) ?: "") }
         if (got == want) null else "got $got want ${result.pyRepr}"
     }
+
+    @Test
+    fun platformLabel() = replay("platform_label") { args, _, result ->
+        val got = com.chusennote.local.ReadModels.platformLabel(str(args.getOrNull(0)))
+        if (got == str(result)) null else "${args.getOrNull(0)?.pyRepr} got $got want ${str(result)}"
+    }
 }

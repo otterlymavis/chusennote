@@ -145,6 +145,9 @@ func sortTicketRoundsNewestFirst(_ rounds: [TicketRound]) -> [TicketRound] {
 }
 
 func ticketRoundWebsite(_ round: TicketRound) -> String {
+    if let label = round.platformLabel, !label.isEmpty {
+        return label
+    }
     if let platform = round.platform, !platform.isEmpty {
         return platform
     }

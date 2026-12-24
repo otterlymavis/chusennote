@@ -401,6 +401,8 @@ class LocalBackendTest {
         val round = event.getJSONArray("rounds").getJSONObject(0)
         assertEquals("2次受付〔東京〕", round.getString("name"))
         assertEquals("2027-01-12", round.getString("application_end_at"))
+        assertEquals("pia", round.getString("platform"))
+        assertEquals("チケットぴあ", round.getString("platform_label"))
         assertTrue(
             event.getJSONArray("ticket_links").let { links -> (0 until links.length()).any { links.getJSONObject(it).getString("url").endsWith("eventBundleCd=b0000001") } },
         )
