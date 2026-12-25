@@ -159,7 +159,7 @@ actor LocalBackend: LocalRequestHandling {
             do { keyword = try EngineText.validatedKeyword(query["keyword"] ?? "") } catch { throw LocalStoreError(error.localizedDescription) }
             let limit = min(max(Int(query["limit"] ?? "") ?? 6, 1), 20)
             let results: [EngineSearchResult]
-            do { results = try await pipeline.searchWeb(keyword, limit: limit) } catch {
+            do { results = try await pipeline.searchEvents(keyword, limit: limit) } catch {
                 throw LocalStoreError("Search failed: \(error.localizedDescription)")
             }
             return try encode(results.map { SearchResult(title: $0.title, url: $0.url, snippet: $0.snippet) })

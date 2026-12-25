@@ -2274,6 +2274,12 @@ def test_round_type_and_membership_labels():
     assert lm.membership_label("yes") == "Membership required"
     assert lm.membership_label("no") == "No membership needed"
     assert lm.membership_label("unknown") == ""
+    assert lm.platform_label("pia") == "チケットぴあ"
+    assert lm.platform_label("lawson") == "ローチケ"
+    assert lm.platform_label("official") == ""
+    assert lm.platform_label(None) == ""
+    # Every ticket site the engine recognises, except e-get, has its name.
+    assert set(lm.TICKET_DOMAINS) - set(lm.PLATFORM_LABELS) == {"e-get"}
 
 
 def test_round_schedule_label_builds_when_to_act_line():
@@ -5053,7 +5059,7 @@ def test_invalid_watch_identity_returns_controlled_cli_and_http_errors(tmp_path,
         search_called = True
         return ()
 
-    monkeypatch.setattr(lm.web, "search_web", fail_search)
+    monkeypatch.setattr(lm.web, "search_events", fail_search)
     server = lm.create_web_server(db_path, 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -5549,8 +5555,8 @@ def test_event_detail_groups_lottery_rounds_by_ticket_website(tmp_path):
     detail = lm.render_event_detail_page(str(db_path), 1)
 
     # Rounds are grouped by ticket website, keeping membership-specific names.
-    assert "<span>pia</span>" in detail
-    assert "<span>eplus</span>" in detail
+    assert "<span>チケットぴあ</span>" in detail
+    assert "<span>イープラス</span>" in detail
     assert "先着先行 / ゴールド会員" in detail
     assert "プレオーダー / 無料会員" in detail
 
@@ -5585,8 +5591,8 @@ def test_event_detail_groups_touring_rounds_by_city(tmp_path):
     assert "Locations &amp; Tour Dates" in detail
     assert 'class="tour-list"' in detail
     # Lottery rounds are grouped by ticket website, not simplified by city.
-    assert "<span>pia</span>" in detail
-    assert "<span>tv-asahi-ticket</span>" in detail
+    assert "<span>チケットぴあ</span>" in detail
+    assert "<span>テレ朝チケット</span>" in detail
 
 
 def test_event_detail_renders_official_resale_dates_and_status(tmp_path):
@@ -6051,7 +6057,7 @@ def test_web_event_search_adds_exact_event_with_detail_link(tmp_path, monkeypatc
     db_path = tmp_path / "chusennote.sqlite3"
     monkeypatch.setattr(
         lm.web,
-        "search_web",
+        "search_events",
         lambda keyword, limit=8: (
             lm.SearchResult("Example Musical Official", "https://official.example/stage", "official event page"),
         ),
@@ -6107,7 +6113,7 @@ def test_api_event_search_adds_exact_event(tmp_path, monkeypatch):
     db_path = tmp_path / "chusennote.sqlite3"
     monkeypatch.setattr(
         lm.web,
-        "search_web",
+        "search_events",
         lambda keyword, limit=6: (
             lm.SearchResult("Example Musical Official", "https://official.example/stage", "official event page"),
         ),
@@ -6916,7 +6922,7 @@ def test_web_bounds_query_fields_and_read_limits(tmp_path, monkeypatch):
         seen_search_limits.append(limit)
         return ()
 
-    monkeypatch.setattr(lm.web, "search_web", fake_search)
+    monkeypatch.setattr(lm.web, "search_events", fake_search)
     server = lm.create_web_server(db_path, 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

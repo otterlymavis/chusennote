@@ -19,6 +19,8 @@ from collections.abc import Sequence
 from .models import *  # noqa: F401,F403
 from .util import *  # noqa: F401,F403
 from .netio import *  # noqa: F401,F403
+from .cnplayguide import *  # noqa: F401,F403
+from .pia import *  # noqa: F401,F403
 from .search import *  # noqa: F401,F403
 from .extract import *  # noqa: F401,F403
 from .schema import *  # noqa: F401,F403
@@ -108,7 +110,16 @@ def fetch_site_discovery_pages(page: Page, keyword: str, limit: int = 4) -> list
 
 
 def build_blocks(keyword: str, search_results: Sequence[SearchResult] | None = None) -> AppBlocks:
-    results = list(search_results) if search_results is not None else search_web(keyword)
+    # Search engines often refuse automated requests; Pia can still find the
+    # event, so a failed web search only fails the watch when Pia has nothing.
+    search_error: Exception | None = None
+    if search_results is not None:
+        results = list(search_results)
+    else:
+        try:
+            results = search_web(keyword)
+        except (OSError, ValueError) as error:
+            results, search_error = [], error
     official_pages: list[Page] = []
     for result in choose_official_results(results, keyword):
         try:
@@ -121,13 +132,87 @@ def build_blocks(keyword: str, search_results: Sequence[SearchResult] | None = N
     for page in tuple(official_pages):
         official_pages.extend(fetch_site_discovery_pages(page, keyword))
 
+    pia_events = pia_matching_events(keyword, search_pia(keyword), strict=True)
+    cn_events = cn_matching_events(keyword, search_cn(keyword), strict=True)
+    if search_error is not None and not pia_events and not cn_events:
+        raise search_error
+    # Pages of a listed event are not read: the listing states its rounds'
+    # dates, and Pia's pages put show dates next to sale names.
+    listed = frozenset().union(*(pia_listed_codes(event) for event in pia_events))
+    cn_listed = {cn_event_code(event.url) for event in cn_events}
+
+    def unlisted(url: str) -> bool:
+        return not pia_event_codes(url) & listed and cn_event_code(url) not in cn_listed
+
     event_info = build_event_info(keyword, official_pages)
     rounds: list[TicketRound] = []
     for page in official_pages:
-        rounds.extend(extract_ticket_rounds_for_page(page))
-    rounds.extend(fetch_ticket_link_rounds(event_info.ticket_links))
+        if unlisted(page.url):
+            rounds.extend(extract_ticket_rounds_for_page(page))
+    rounds.extend(fetch_ticket_link_rounds([link for link in event_info.ticket_links if unlisted(link.url)]))
+    event_info, pia_rounds = with_pia_listings(event_info, pia_events)
+    rounds.extend(pia_rounds)
+    event_info, cn_rounds = with_cn_listings(event_info, cn_events)
+    rounds.extend(cn_rounds)
     rounds = list(clear_performance_window_rounds(rounds, event_info.event_dates))
     return AppBlocks(general_info=event_info, ticket_info=dedupe_ticket_rounds(rounds))
+
+
+def with_pia_listings(event_info: EventInfo, events: Sequence[PiaEvent]) -> tuple[EventInfo, list[TicketRound]]:
+    """Adds Pia events as ticket links and their listed sale rounds."""
+    if not events:
+        return event_info, []
+    seen = {link.url for link in event_info.ticket_links}
+    seen_codes = frozenset().union(*(pia_event_codes(link.url) for link in event_info.ticket_links))
+    links = tuple(
+        Link("チケットぴあ", event.url)
+        for event in events
+        if event.url not in seen and not pia_event_codes(event.url) & seen_codes
+    )
+    return dataclasses.replace(event_info, ticket_links=event_info.ticket_links + links), pia_event_rounds(list(events))
+
+
+def with_cn_listings(event_info: EventInfo, events: Sequence[CnEvent]) -> tuple[EventInfo, list[TicketRound]]:
+    """Adds CN Playguide events as ticket links and their open lotteries as rounds."""
+    if not events:
+        return event_info, []
+    seen_codes = {cn_event_code(link.url) for link in event_info.ticket_links} - {None}
+    links = tuple(Link(CN_LABEL, event.url) for event in events if cn_event_code(event.url) not in seen_codes)
+    return dataclasses.replace(event_info, ticket_links=event_info.ticket_links + links), cn_event_rounds(list(events))
+
+
+def cn_listing_for_page(keyword: str, url: str) -> list[CnEvent]:
+    """The CN Playguide listing of the event page at ``url``, found by searching its title."""
+    code = cn_event_code(url)
+    if code is None or not keyword:
+        return []
+    return [event for event in search_cn(keyword) if cn_event_code(event.url) == code]
+
+
+def pia_event_key(url: str) -> tuple[str, str] | None:
+    """Identifies a Pia event page by its event code, whatever the host or scheme."""
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    if host not in {"t.pia.jp", "ticket.pia.jp"} or not parsed.path.endswith("event.do"):
+        return None
+    query = urllib.parse.parse_qs(parsed.query)
+    for name in ("eventBundleCd", "eventCd"):
+        value = (query.get(name) or [""])[0]
+        if value:
+            return name, value
+    return None
+
+
+def pia_listing_for_page(keyword: str, url: str) -> list[PiaEvent]:
+    """The Pia listing of the event page at ``url``, found by searching its title.
+
+    The page may name the event by either code (``eventBundleCd`` or
+    ``eventCd``), so any code the listing uses counts.
+    """
+    if pia_event_key(url) is None or not keyword:
+        return []
+    codes = pia_event_codes(url)
+    return [event for event in search_pia(keyword) if codes & pia_listed_codes(event)]
 
 
 def fetch_ticket_link_rounds(links: Sequence[Link]) -> list[TicketRound]:
@@ -151,10 +236,21 @@ def build_exact_event_blocks(keyword: str, title: str, url: str, snippet: str = 
     event_info = build_event_info(event_keyword, pages)
     if not event_info.title:
         event_info = dataclasses.replace(event_info, title=title or page.title)
+    # A Pia event page: its search listing states each round's dates, which
+    # reading the event page itself gets wrong (it mistakes show dates for
+    # sale dates).
+    pia_listing = pia_listing_for_page(event_keyword, url)
+    cn_listing = cn_listing_for_page(event_keyword, url)
     rounds: list[TicketRound] = []
     for candidate_page in pages:
+        if pia_listing and pia_event_key(candidate_page.url) is not None:
+            continue
+        if cn_listing and cn_event_code(candidate_page.url) is not None:
+            continue
         rounds.extend(extract_ticket_rounds_for_page(candidate_page))
     rounds.extend(fetch_ticket_link_rounds(event_info.ticket_links))
+    rounds.extend(pia_event_rounds(pia_listing))
+    rounds.extend(cn_event_rounds(cn_listing))
     if snippet and not event_info.summary:
         event_info = dataclasses.replace(event_info, summary=snippet)
     rounds = list(clear_performance_window_rounds(rounds, event_info.event_dates))

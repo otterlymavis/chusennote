@@ -190,7 +190,11 @@ only on the device.
 Finding an event's official page uses DuckDuckGo and Bing, which often refuse
 requests from apps. In Settings you can add an optional search API key
 (Tavily, Brave, Bing or SerpApi), or paste an event's official page URL into
-Add Watch. Reminders are local notifications at 9:00 on their day, and watches
+Add Watch. Both apps also search チケットぴあ and CNプレイガイド directly, as the
+server does: their events show up in Find Event Page even when the search
+engines refuse, and keyword watches get their listed lotteries (and Pia's
+upcoming sales) as rounds. eplus, Lawson Ticket, 楽天チケット and Ticket Board
+remain search links (see the README). Reminders are local notifications at 9:00 on their day, and watches
 are checked again in the background (about every 6 hours on Android, whenever
 iOS allows background refresh) and when the app opens.
 

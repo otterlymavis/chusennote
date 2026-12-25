@@ -150,11 +150,28 @@ MEMBERSHIP_LABELS = {
     "yes": "Membership required",
     "no": "No membership needed",
 }
+# The names the ticket sites go by, for the platform keys of TICKET_DOMAINS.
+PLATFORM_LABELS = {
+    "pia": "チケットぴあ",
+    "eplus": "イープラス",
+    "lawson": "ローチケ",
+    "rakuten": "楽天チケット",
+    "ticketboard": "チケボ",
+    "cnplayguide": "CNプレイガイド",
+    "toho-navi": "東宝ナビザーブ",
+    "tv-asahi-ticket": "テレ朝チケット",
+}
 
 
 def round_type_label(round_type: object) -> str:
     """Readable round-type text; empty for unknown/unrecognised so the UI hides it."""
     return ROUND_TYPE_LABELS.get(str(round_type or ""), "")
+
+
+def platform_label(platform: object) -> str:
+    """The ticket site's own name; empty for other platforms, which the UI
+    shows as they are."""
+    return PLATFORM_LABELS.get(str(platform or ""), "")
 
 
 def membership_label(membership: object) -> str:
@@ -443,6 +460,7 @@ def recent_events(
                 {
                     "name": ticket[0],
                     "platform": ticket[1],
+                    "platform_label": platform_label(ticket[1]),
                     "url": ticket[2],
                     "application_start_at": ticket[3],
                     "application_end_at": ticket[4],

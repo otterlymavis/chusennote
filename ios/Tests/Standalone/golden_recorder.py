@@ -52,6 +52,24 @@ FUNCTIONS = [
     "stable_hash",
     "lifecycle_alerts_for_round",
     "subscription_occasions",
+    "parse_pia_listings",
+    "parse_pia_venues",
+    "pia_round_name",
+    "pia_sale_round",
+    "pia_event_summary",
+    "pia_matching_events",
+    "pia_event_key",
+    "pia_keyword_matches",
+    "pia_event_codes",
+    "pia_listed_codes",
+    "platform_label",
+    "parse_cn_listings",
+    "cn_quote",
+    "cn_next_date",
+    "cn_sale_round",
+    "cn_event_summary",
+    "cn_event_code",
+    "cn_matching_events",
 ]
 
 
@@ -67,7 +85,7 @@ def to_json(value):
         return {str(key): to_json(item) for key, item in value.items()}
     if isinstance(value, (dt.date, dt.datetime)):
         return {"__type": "date", "value": value.isoformat()}
-    if isinstance(value, set):
+    if isinstance(value, (set, frozenset)):
         return sorted((to_json(item) for item in value), key=lambda v: json.dumps(v, sort_keys=True))
     if value is None or isinstance(value, (str, int, float, bool)):
         return value

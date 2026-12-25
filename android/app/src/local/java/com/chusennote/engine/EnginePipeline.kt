@@ -108,6 +108,83 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
     fun searchWeb(keyword: String, limit: Int = 8): List<EngineSearchResult> =
         EngineSearch.searchWeb(keyword, limit, searchConfig, network)
 
+    fun searchPia(keyword: String): List<PiaEvent> = Pia.search(keyword, network)
+
+    /**
+     * Candidate event pages: web results first, then matching Pia events.
+     * Pia is asked even when the web search fails, so there are results
+     * whenever Pia sells the event.
+     */
+    fun searchCN(keyword: String): List<CnEvent> = CnPlayguide.search(keyword, network)
+
+    /**
+     * Candidate event pages: web results first, then matching events from
+     * the ticket sites searched directly (Pia, CN Playguide), up to half the
+     * list. The ticket sites are asked even when the web search fails.
+     */
+    fun searchEvents(keyword: String, limit: Int = 6): List<EngineSearchResult> {
+        val share = maxOf(1, limit / 2)
+        val portalResults = interleave(
+            Pia.searchResults(Pia.matchingEvents(keyword, searchPia(keyword), share)),
+            CnPlayguide.searchResults(CnPlayguide.matchingEvents(keyword, searchCN(keyword), share)),
+        ).take(share)
+        val webResults = try {
+            searchWeb(keyword, maxOf(1, limit - portalResults.size))
+        } catch (error: InterruptedException) {
+            throw error
+        } catch (error: Exception) {
+            if (portalResults.isNotEmpty()) return portalResults.take(limit)
+            throw error
+        }
+        val seen = webResults.map { it.url }.toSet()
+        return (webResults + portalResults.filter { it.url !in seen }).take(limit)
+    }
+
+    /** Takes one from each list in turn, so every site gets a share. */
+    private fun interleave(vararg lists: List<EngineSearchResult>): List<EngineSearchResult> {
+        val out = ArrayList<EngineSearchResult>()
+        for (index in 0 until (lists.maxOfOrNull { it.size } ?: 0)) {
+            for (items in lists) if (index < items.size) out.add(items[index])
+        }
+        return out
+    }
+
+    /** Adds CN Playguide events as ticket links and their open lotteries as rounds. */
+    fun withCNListings(info: EventInfo, events: List<CnEvent>): List<EngineRound> {
+        if (events.isEmpty()) return emptyList()
+        val seenCodes = info.ticketLinks.mapNotNull { CnPlayguide.eventCode(it.url) }.toSet()
+        info.ticketLinks = info.ticketLinks + events
+            .filter { CnPlayguide.eventCode(it.url) !in seenCodes }
+            .map { EngineLink(CnPlayguide.LABEL, it.url) }
+        return CnPlayguide.eventRounds(events)
+    }
+
+    /** The CN Playguide listing of the event page at `url`, found by searching its title. */
+    fun cnListingForPage(keyword: String, url: String): List<CnEvent> {
+        val code = CnPlayguide.eventCode(url) ?: return emptyList()
+        if (keyword.isEmpty()) return emptyList()
+        return searchCN(keyword).filter { CnPlayguide.eventCode(it.url) == code }
+    }
+
+    /** Adds Pia events as ticket links and their listed sale rounds. */
+    fun withPiaListings(info: EventInfo, events: List<PiaEvent>): List<EngineRound> {
+        if (events.isEmpty()) return emptyList()
+        val seen = info.ticketLinks.map { it.url }.toSet()
+        val seenCodes = info.ticketLinks.flatMap { Pia.eventCodes(it.url) }.toSet()
+        info.ticketLinks = info.ticketLinks + events
+            .filter { it.url !in seen && (Pia.eventCodes(it.url) intersect seenCodes).isEmpty() }
+            .map { EngineLink("チケットぴあ", it.url) }
+        return Pia.eventRounds(events)
+    }
+
+    /** The Pia listing of the event page at `url`, found by searching its title. */
+    fun piaListingForPage(keyword: String, url: String): List<PiaEvent> {
+        // The page may name the event by either code, so any code the listing uses counts.
+        if (Pia.eventKey(url) == null || keyword.isEmpty()) return emptyList()
+        val codes = Pia.eventCodes(url)
+        return searchPia(keyword).filter { (codes intersect Pia.listedCodes(it)).isNotEmpty() }
+    }
+
     // MARK: Site discovery (RSS/Atom/sitemap)
 
     fun fetchSiteDiscoveryPages(page: EnginePage, keyword: String, limit: Int = 4): List<EnginePage> {
@@ -162,10 +239,31 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
     }
 
     fun buildBlocks(keyword: String, searchResults: List<EngineSearchResult>? = null): AppBlocks {
-        val results = searchResults ?: searchWeb(keyword)
+        // Search engines often refuse automated requests; Pia can still find
+        // the event, so a failed web search only fails the watch when Pia has nothing.
+        var searchError: Exception? = null
+        val results = searchResults ?: try {
+            searchWeb(keyword)
+        } catch (error: InterruptedException) {
+            throw error
+        } catch (error: Exception) {
+            searchError = error
+            emptyList()
+        }
         val pages = officialPages(keyword, results)
+        val piaEvents = Pia.matchingEvents(keyword, searchPia(keyword), strict = true)
+        val cnEvents = CnPlayguide.matchingEvents(keyword, searchCN(keyword), strict = true)
+        searchError?.let { if (piaEvents.isEmpty() && cnEvents.isEmpty()) throw it }
+        // Pages of a listed event are not read: the listing states its
+        // rounds' dates, and Pia's pages put show dates next to sale names.
+        val listed = piaEvents.flatMap { Pia.listedCodes(it) }.toSet()
+        val cnListed = cnEvents.mapNotNull { CnPlayguide.eventCode(it.url) }.toSet()
+        fun unlisted(url: String) = (Pia.eventCodes(url) intersect listed).isEmpty() && CnPlayguide.eventCode(url) !in cnListed
         val info = Extract.buildEventInfo(keyword, pages)
-        var rounds = pages.flatMap { Extract.extractTicketRoundsForPage(it) } + fetchTicketLinkRounds(info.ticketLinks)
+        var rounds = pages.filter { unlisted(it.url) }.flatMap { Extract.extractTicketRoundsForPage(it) } +
+            fetchTicketLinkRounds(info.ticketLinks.filter { unlisted(it.url) })
+        rounds = rounds + withPiaListings(info, piaEvents)
+        rounds = rounds + withCNListings(info, cnEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))
     }
@@ -182,7 +280,14 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
         val pages = listOf(page) + fetchSiteDiscoveryPages(page, eventKeyword)
         val info = Extract.buildEventInfo(eventKeyword, pages)
         if (info.title.isNullOrEmpty()) info.title = title.ifEmpty { page.title }
-        var rounds = pages.flatMap { Extract.extractTicketRoundsForPage(it) } + fetchTicketLinkRounds(info.ticketLinks)
+        // A Pia event page: its search listing states each round's dates,
+        // which reading the event page itself gets wrong.
+        val piaListing = piaListingForPage(eventKeyword, url)
+        val cnListing = cnListingForPage(eventKeyword, url)
+        var rounds = pages
+            .filter { (piaListing.isEmpty() || Pia.eventKey(it.url) == null) && (cnListing.isEmpty() || CnPlayguide.eventCode(it.url) == null) }
+            .flatMap { Extract.extractTicketRoundsForPage(it) } +
+            fetchTicketLinkRounds(info.ticketLinks) + Pia.eventRounds(piaListing) + CnPlayguide.eventRounds(cnListing)
         if (snippet.isNotEmpty() && info.summary.isNullOrEmpty()) info.summary = snippet
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))

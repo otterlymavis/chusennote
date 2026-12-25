@@ -130,9 +130,18 @@ class LocalStoreGoldenTest {
     }
 }
 
-/** Serves canned HTML by URL; anything else fails like an unreachable page. */
-private class FakeNetwork(val pages: Map<String, String>) : EngineNetwork {
+/**
+ * Serves canned HTML by URL; anything else fails like an unreachable page.
+ * `piaListing`, when set, answers Pia's search (web search stays unreachable).
+ */
+private class FakeNetwork(val pages: Map<String, String>, val piaListing: String? = null) : EngineNetwork {
+    val piaQueries = ArrayList<String>()
+
     override fun requestHTML(url: String, params: List<Pair<String, String>>): String {
+        if (url == com.chusennote.engine.Pia.SEARCH_URL && piaListing != null) {
+            piaQueries.add(params.first { it.first == "kw" }.second)
+            return piaListing
+        }
         if (params.isNotEmpty()) throw EngineError("unreachable: $url")
         return pages[url] ?: throw EngineError("unreachable: $url")
     }
@@ -355,6 +364,76 @@ class LocalBackendTest {
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    @Test
+    fun cnPlayguideListingsAnswerEventSearchAndGiveKeywordWatchesLotteries() {
+        val today = SimpleDate(2026, 12, 25)
+        EngineClock.override = today
+        val listing = """
+            <table><tr><td><a id="SearchResult_CategoryListDataGrid__ctl2_CategoryListDataGridkouenNameHyperLink" href="evtdtl.aspx?ecd=CNW00001">ミュージカル『星の劇場』</a></td>
+            <td><span class="uketukejoukyou">1/12(火) 23:59まで先行抽選予約受付中</span></td>
+            <td><span class="HatubaiIcon"><p class='acceptingIcon'>受付中</p></span></td>
+            <td><span id="x_CategoryListDataGridjouenDateLabel">2/10（水）～2/28（日）</span></td>
+            <td><span id="x_CategoryListDataGridkaijoNameLabel">会場名－博多星の劇場</span></td></tr></table>
+        """.trimIndent()
+        val searchURL = com.chusennote.engine.CnPlayguide.searchURL("星の劇場")
+        val network = FakeNetwork(mapOf(searchURL to listing))
+        val backend = LocalBackend(file = null, network = network, reminders = RecordingReminders(), clock = { "2026-12-25T00:00:00+00:00" to today })
+
+        val found = objects(get(backend, "/api/event/search?keyword=" + URLEncoder.encode("星の劇場", "UTF-8")))
+        assertEquals(listOf("https://www.cnplayguide.com/evt/evtdtl.aspx?ecd=CNW00001"), found.map { it.getString("url") })
+        assertEquals("CNプレイガイド · 1/12(火) 23:59まで先行抽選予約受付中 · 2/10（水）～2/28（日） · 博多星の劇場", found[0].getString("snippet"))
+
+        post(backend, "/api/watchlist", mapOf("keyword" to "星の劇場"))
+        post(backend, "/api/run", mapOf("kind" to "event"))
+        val round = objects(get(backend, "/api/events")).first().getJSONArray("rounds").getJSONObject(0)
+        assertEquals("先行抽選予約", round.getString("name"))
+        assertEquals("2027-01-12", round.getString("application_end_at"))
+        assertEquals("CNプレイガイド", round.getString("platform_label"))
+    }
+
+    @Test
+    fun piaListingsAnswerEventSearchAndGiveKeywordWatchesRounds() {
+        val today = SimpleDate(2027, 1, 10)
+        EngineClock.override = today
+        val listing = """
+            <section class="sales_data"><header><h3 class="sales_data_title">
+              <a href="http://t.pia.jp/pia/event/event.do?eventBundleCd=b0000001">ミュージカル「星の劇場」</a></h3></header>
+              <div class="event_link"><a href="https://ticket.pia.jp/pia/ticketInformation.do?eventCd=&amp;lotRlsCd=11111"><ul>
+                <li class="is_title">ミュージカル「星の劇場」★2次受付〔東京〕</li>
+                <li class="is_date"><span class="dt"><time itemprop="startDate" datetime="2027-02-10T00:00:00+09:00"></time></span></li>
+                <li class="is_place"><span itemprop="name">星の劇場ホール</span>
+                  (<span itemprop="address"><span itemprop="addressRegion">東京都</span></span>)</li>
+                <li class="is_status"><span class="is_red">抽選受付中</span> ～2027/1/12(火) 23:59</li>
+              </ul></a></div>
+            </section>
+            <section class="sales_data"><header><h3 class="sales_data_title">
+              <a href="http://t.pia.jp/pia/event/event.do?eventCd=3000001">月夜のコンサート</a></h3></header>
+            </section>
+        """.trimIndent()
+        val network = FakeNetwork(emptyMap(), listing)
+        val backend = LocalBackend(file = null, network = network, reminders = RecordingReminders(), clock = { "2027-01-10T00:00:00+00:00" to today })
+
+        // Web search is unreachable, yet Find Event Page answers from Pia.
+        val found = objects(get(backend, "/api/event/search?keyword=" + URLEncoder.encode("星の劇場", "UTF-8")))
+        assertEquals(listOf("ミュージカル「星の劇場」"), found.map { it.getString("title") })
+        assertEquals("チケットぴあ · 抽選受付中 ～2027/1/12(火) 23:59 · 2027-02-10 · 星の劇場ホール(東京都)", found[0].getString("snippet"))
+
+        // A keyword watch gets the listing's round, with its closing reminder.
+        post(backend, "/api/watchlist", mapOf("keyword" to "星の劇場"))
+        val alerts = objects(post(backend, "/api/run", mapOf("kind" to "event")))
+        assertTrue("alerts: ${alerts.map { it.getString("type") }}", alerts.any { it.getString("type") == "new_lottery_round" })
+        val event = objects(get(backend, "/api/events")).first()
+        val round = event.getJSONArray("rounds").getJSONObject(0)
+        assertEquals("2次受付〔東京〕", round.getString("name"))
+        assertEquals("2027-01-12", round.getString("application_end_at"))
+        assertEquals("pia", round.getString("platform"))
+        assertEquals("チケットぴあ", round.getString("platform_label"))
+        assertTrue(
+            event.getJSONArray("ticket_links").let { links -> (0 until links.length()).any { links.getJSONObject(it).getString("url").endsWith("eventBundleCd=b0000001") } },
+        )
+        assertTrue(network.piaQueries.all { it == "星の劇場" })
     }
 
     @Test

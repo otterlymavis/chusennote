@@ -35,6 +35,7 @@
 		7E6A6D9394F2C6F683ED6B30 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29660E0D22DCC37908E73F45 /* SettingsView.swift */; };
 		83F331CB56996177C81A7B0F /* EngineHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4BBC2A5181624417F7B67F /* EngineHTML.swift */; };
 		8B2199F15EFB6546BE1480C5 /* EnginePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92E5A575F7FE217A716E175A /* EnginePipeline.swift */; };
+		8C6C97D3128C866A359556B4 /* EngineCN.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4BF36955FDED64E59D5C2D /* EngineCN.swift */; };
 		92005D3C5D9CB3CEC8932AE7 /* EngineModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F03D7230575F116CD037B6D6 /* EngineModels.swift */; };
 		96544E788D3F54DB05A8ED72 /* PyRegex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA723AFE10939D61AC2CC70 /* PyRegex.swift */; };
 		9A4AEA9123790E3B1F5881B6 /* EngineDate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0278BF01A5B0E88539C132B9 /* EngineDate.swift */; };
@@ -53,6 +54,7 @@
 		B76FD991895FE31EBDD4F266 /* LocalBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = A214D6BA130B8753834A4B28 /* LocalBackend.swift */; };
 		BC98B9B573C4725876D62F5E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A0C3A1F561DE8D98566B01F6 /* Foundation.framework */; };
 		C0190F9AF99718AF3BBB5C02 /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E22908DA5B901B620003349 /* Formatting.swift */; };
+		CD1B04D30CDF2027894D9A63 /* EnginePia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06EB7F33E34AA31B2150BC80 /* EnginePia.swift */; };
 		CFF1411901C0F92196007570 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A2C30AD03B680C2D1751AD4 /* DesignTokens.swift */; };
 		D00BFE668399C9E90971F8F1 /* HTMLEntities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 306F94045FEF182E655F979A /* HTMLEntities.swift */; };
 		DA3C4911B645126C4F0AA838 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E6F7089A1B2C3D41A2B3C4D /* KeychainStore.swift */; };
@@ -85,6 +87,7 @@
 
 /* Begin PBXFileReference section */
 		0278BF01A5B0E88539C132B9 /* EngineDate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineDate.swift; sourceTree = "<group>"; };
+		06EB7F33E34AA31B2150BC80 /* EnginePia.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EnginePia.swift; sourceTree = "<group>"; };
 		1E09054A4CEA23841ECD9D30 /* ReadModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadModels.swift; sourceTree = "<group>"; };
 		1E22908DA5B901B620003349 /* Formatting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		1EA723AFE10939D61AC2CC70 /* PyRegex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PyRegex.swift; sourceTree = "<group>"; };
@@ -95,6 +98,7 @@
 		306F94045FEF182E655F979A /* HTMLEntities.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HTMLEntities.swift; sourceTree = "<group>"; };
 		3C1705D81EF61E79EDFB5D56 /* LiveSmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveSmokeTests.swift; sourceTree = "<group>"; };
 		478575F4B6C5CF6BC03E735D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4E4BF36955FDED64E59D5C2D /* EngineCN.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EngineCN.swift; sourceTree = "<group>"; };
 		5E6F7089A1B2C3D41A2B3C4D /* KeychainStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		5E6F7089A1B2C3D41A2B3C4E /* BackendURLPolicy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BackendURLPolicy.swift; sourceTree = "<group>"; };
 		647DEC56622D83C8A80047AA /* golden_cases.json */ = {isa = PBXFileReference; includeInIndex = 1; path = golden_cases.json; sourceTree = "<group>"; };
@@ -236,6 +240,8 @@
 				CD67242791E9303E36223B7D /* EngineFetch.swift */,
 				92E5A575F7FE217A716E175A /* EnginePipeline.swift */,
 				8A8E8881E34FBD3F301AA055 /* EngineSearch.swift */,
+				06EB7F33E34AA31B2150BC80 /* EnginePia.swift */,
+				4E4BF36955FDED64E59D5C2D /* EngineCN.swift */,
 			);
 			name = Engine;
 			path = Engine;
@@ -584,6 +590,8 @@
 				FBB16CD846F7B39A88E071BA /* LocalStore.swift in Sources */,
 				ACB577D22FE4F9282A45B53B /* ReadModels.swift in Sources */,
 				E4983A87C83A6A2BC8A970E0 /* SearchSettingsScreen.swift in Sources */,
+				CD1B04D30CDF2027894D9A63 /* EnginePia.swift in Sources */,
+				8C6C97D3128C866A359556B4 /* EngineCN.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

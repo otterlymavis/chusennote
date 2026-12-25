@@ -105,6 +105,16 @@ class EngineGoldenTest {
 
         fun searchResult(value: JSONValue) =
             EngineSearchResult(str(value["title"]) ?: "", str(value["url"]) ?: "", str(value["snippet"]) ?: "")
+
+        fun piaSale(value: JSONValue) = PiaSale(
+            str(value["title"]) ?: "", str(value["url"]) ?: "", str(value["status"]) ?: "", str(value["period"]) ?: "",
+            str(value["start_date"]), str(value["end_date"]), strings(value["venues"]),
+        )
+
+        fun piaEvent(value: JSONValue) =
+            PiaEvent(str(value["title"]) ?: "", str(value["url"]) ?: "", (value["sales"]?.arrayValue ?: emptyList()).map { piaSale(it) })
+
+        fun piaEvents(value: JSONValue?): List<PiaEvent> = (value?.arrayValue ?: emptyList()).map { piaEvent(it) }
     }
 
     @After
@@ -345,5 +355,139 @@ class EngineGoldenTest {
     fun stableHash() = replay("stable_hash") { args, _, result ->
         val got = EngineText.stableHash(str(args[0]) ?: "")
         if (got == str(result)) null else "got $got"
+    }
+
+    @Test
+    fun parsePiaListings() = replay("parse_pia_listings") { args, _, result ->
+        val got = Pia.parseListings(str(args[0]) ?: "")
+        val want = piaEvents(result)
+        if (got == want) null else "got $got\nwant $want"
+    }
+
+    @Test
+    fun parsePiaVenues() = replay("parse_pia_venues") { args, _, result ->
+        val got = Pia.parseVenues(str(args[0]) ?: "")
+        if (got == strings(result)) null else "got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun piaRoundName() = replay("pia_round_name") { args, _, result ->
+        val got = Pia.roundName(piaSale(args[0]))
+        if (got == str(result)) null else "got $got want ${str(result)}"
+    }
+
+    @Test
+    fun piaSaleRound() = replay("pia_sale_round") { args, _, result ->
+        val got = Pia.saleRound(piaSale(args[0]))
+        if (result == JSONValue.Null) {
+            if (got == null) null else "got ${describe(got)} want None"
+        } else {
+            compareRounds(listOfNotNull(got), JSONValue.Arr(listOf(result)))
+        }
+    }
+
+    @Test
+    fun piaEventSummary() = replay("pia_event_summary") { args, _, result ->
+        val got = Pia.eventSummary(piaEvent(args[0]))
+        if (got == str(result)) null else "got $got want ${str(result)}"
+    }
+
+    @Test
+    fun piaMatchingEvents() = replay("pia_matching_events") { args, kwargs, result ->
+        val limit = int(arg(args, kwargs, 2, "limit")) ?: Pia.MAX_EVENTS
+        val strict = arg(args, kwargs, 3, "strict")?.let { bool(it) } ?: false
+        val got = Pia.matchingEvents(str(args[0]) ?: "", piaEvents(args[1]), limit, strict)
+        if (got == piaEvents(result)) null else "got ${got.map { it.title }} want ${piaEvents(result).map { it.title }}"
+    }
+
+    @Test
+    fun piaKeywordMatches() = replay("pia_keyword_matches") { args, _, result ->
+        val got = Pia.keywordMatches(str(args[0]) ?: "", str(args[1]) ?: "")
+        if (got == bool(result)) null else "${args[0].pyRepr} in ${args[1].pyRepr} got $got"
+    }
+
+    private fun codePairs(value: JSONValue): Set<Pair<String, String>> =
+        (value.arrayValue ?: emptyList()).mapNotNull { it.arrayValue }.map { (str(it[0]) ?: "") to (str(it[1]) ?: "") }.toSet()
+
+    @Test
+    fun piaEventCodes() = replay("pia_event_codes") { args, _, result ->
+        val got = Pia.eventCodes(str(args[0]) ?: "")
+        if (got == codePairs(result)) null else "${args[0].pyRepr} got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun piaListedCodes() = replay("pia_listed_codes") { args, _, result ->
+        val got = Pia.listedCodes(piaEvent(args[0]))
+        if (got == codePairs(result)) null else "got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun piaEventKey() = replay("pia_event_key") { args, _, result ->
+        val got = Pia.eventKey(str(args[0]) ?: "")
+        val want = result.arrayValue?.let { (str(it[0]) ?: "") to (str(it[1]) ?: "") }
+        if (got == want) null else "got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun platformLabel() = replay("platform_label") { args, _, result ->
+        val got = com.chusennote.local.ReadModels.platformLabel(str(args.getOrNull(0)))
+        if (got == str(result)) null else "${args.getOrNull(0)?.pyRepr} got $got want ${str(result)}"
+    }
+
+    // MARK: CN Playguide
+
+    private fun cnEvent(value: JSONValue) = CnEvent(
+        str(value["title"]) ?: "", str(value["url"]) ?: "", str(value["status"]) ?: "",
+        str(value["state"]) ?: "", str(value["dates"]) ?: "", str(value["venue"]) ?: "",
+    )
+
+    private fun cnEvents(value: JSONValue?) = (value?.arrayValue ?: emptyList()).map { cnEvent(it) }
+
+    @Test
+    fun parseCnListings() = replay("parse_cn_listings") { args, _, result ->
+        val got = CnPlayguide.parseListings(str(args[0]) ?: "")
+        if (got == cnEvents(result)) null else "got $got\nwant ${cnEvents(result)}"
+    }
+
+    @Test
+    fun cnQuote() = replay("cn_quote") { args, _, result ->
+        val got = CnPlayguide.quote(str(args[0]) ?: "")
+        if (got == str(result)) null else "${args[0].pyRepr} got $got want ${str(result)}"
+    }
+
+    @Test
+    fun cnNextDate() = replay("cn_next_date") { args, kwargs, result ->
+        val got = CnPlayguide.nextDate(int(args[0]) ?: 0, int(args[1]) ?: 0, date(arg(args, kwargs, 2, "today"))!!)
+        if (got == str(result)) null else "${args.map { it.pyRepr }} got $got want ${str(result)}"
+    }
+
+    @Test
+    fun cnSaleRound() = replay("cn_sale_round") { args, kwargs, result ->
+        val got = CnPlayguide.saleRound(cnEvent(args[0]), date(arg(args, kwargs, 1, "today")))
+        if (result == JSONValue.Null) {
+            if (got == null) null else "got ${describe(got)} want None"
+        } else {
+            compareRounds(listOfNotNull(got), JSONValue.Arr(listOf(result)))
+        }
+    }
+
+    @Test
+    fun cnEventSummary() = replay("cn_event_summary") { args, _, result ->
+        val got = CnPlayguide.eventSummary(cnEvent(args[0]))
+        if (got == str(result)) null else "got $got want ${str(result)}"
+    }
+
+    @Test
+    fun cnEventCode() = replay("cn_event_code") { args, _, result ->
+        val got = CnPlayguide.eventCode(str(args[0]) ?: "")
+        if (got == str(result)) null else "${args[0].pyRepr} got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun cnMatchingEvents() = replay("cn_matching_events") { args, kwargs, result ->
+        val limit = int(arg(args, kwargs, 2, "limit")) ?: CnPlayguide.MAX_EVENTS
+        val strict = arg(args, kwargs, 3, "strict")?.let { bool(it) } ?: false
+        val got = CnPlayguide.matchingEvents(str(args[0]) ?: "", cnEvents(args[1]), limit, strict)
+        if (got == cnEvents(result)) null else "got ${got.map { it.title }} want ${cnEvents(result).map { it.title }}"
     }
 }

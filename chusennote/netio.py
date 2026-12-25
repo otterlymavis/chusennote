@@ -5,6 +5,7 @@ Depends on :mod:`chusennote.models` and :mod:`chusennote.util` only.
 
 from __future__ import annotations
 
+import codecs
 import json
 import os
 import urllib.error
@@ -166,7 +167,25 @@ def request_html(url: str, params: dict[str, str] | None = None) -> str:
             raise OSError("Fetch response URL is not a public HTTP(S) URL")
         body = _read_limited_response(response)
         content_type = response.headers.get_content_charset() or "utf-8"
-    return body.decode(content_type, errors="replace")
+    return body.decode(python_charset(content_type), errors="replace")
+
+
+# Japanese sites label Windows-31J (cp932) as Shift_JIS, as browsers assume;
+# Python's strict shift_jis would garble its extra characters (①, ～, 髙).
+SHIFT_JIS_ALIASES = frozenset(
+    ("shift_jis", "shift-jis", "sjis", "x-sjis", "ms_kanji", "csshiftjis", "windows-31j", "cp932", "ms932")
+)
+
+
+def python_charset(name: str) -> str:
+    """The codec to decode a response labelled ``name`` with; UTF-8 when unknown."""
+    normalized = name.strip("\"' ").lower()
+    if normalized in SHIFT_JIS_ALIASES:
+        return "cp932"
+    try:
+        return codecs.lookup(normalized).name
+    except LookupError:
+        return "utf-8"
 
 
 def request_json(
