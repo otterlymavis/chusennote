@@ -367,6 +367,33 @@ class LocalBackendTest {
     }
 
     @Test
+    fun cnPlayguideListingsAnswerEventSearchAndGiveKeywordWatchesLotteries() {
+        val today = SimpleDate(2026, 12, 25)
+        EngineClock.override = today
+        val listing = """
+            <table><tr><td><a id="SearchResult_CategoryListDataGrid__ctl2_CategoryListDataGridkouenNameHyperLink" href="evtdtl.aspx?ecd=CNW00001">ミュージカル『星の劇場』</a></td>
+            <td><span class="uketukejoukyou">1/12(火) 23:59まで先行抽選予約受付中</span></td>
+            <td><span class="HatubaiIcon"><p class='acceptingIcon'>受付中</p></span></td>
+            <td><span id="x_CategoryListDataGridjouenDateLabel">2/10（水）～2/28（日）</span></td>
+            <td><span id="x_CategoryListDataGridkaijoNameLabel">会場名－博多星の劇場</span></td></tr></table>
+        """.trimIndent()
+        val searchURL = com.chusennote.engine.CnPlayguide.searchURL("星の劇場")
+        val network = FakeNetwork(mapOf(searchURL to listing))
+        val backend = LocalBackend(file = null, network = network, reminders = RecordingReminders(), clock = { "2026-12-25T00:00:00+00:00" to today })
+
+        val found = objects(get(backend, "/api/event/search?keyword=" + URLEncoder.encode("星の劇場", "UTF-8")))
+        assertEquals(listOf("https://www.cnplayguide.com/evt/evtdtl.aspx?ecd=CNW00001"), found.map { it.getString("url") })
+        assertEquals("CNプレイガイド · 1/12(火) 23:59まで先行抽選予約受付中 · 2/10（水）～2/28（日） · 博多星の劇場", found[0].getString("snippet"))
+
+        post(backend, "/api/watchlist", mapOf("keyword" to "星の劇場"))
+        post(backend, "/api/run", mapOf("kind" to "event"))
+        val round = objects(get(backend, "/api/events")).first().getJSONArray("rounds").getJSONObject(0)
+        assertEquals("先行抽選予約", round.getString("name"))
+        assertEquals("2027-01-12", round.getString("application_end_at"))
+        assertEquals("CNプレイガイド", round.getString("platform_label"))
+    }
+
+    @Test
     fun piaListingsAnswerEventSearchAndGiveKeywordWatchesRounds() {
         val today = SimpleDate(2027, 1, 10)
         EngineClock.override = today

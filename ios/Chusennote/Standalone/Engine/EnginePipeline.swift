@@ -39,22 +39,55 @@ struct EnginePipeline: Sendable {
         await Pia.search(keyword, network: network)
     }
 
-    /// Candidate event pages: web results first, then matching Pia events.
-    /// Pia is asked even when the web search fails, so there are results
-    /// whenever Pia sells the event.
+    func searchCN(_ keyword: String) async -> [CnEvent] {
+        await CnPlayguide.search(keyword, network: network)
+    }
+
+    /// Candidate event pages: web results first, then matching events from
+    /// the ticket sites searched directly (Pia, CN Playguide), up to half the
+    /// list. The ticket sites are asked even when the web search fails.
     func searchEvents(_ keyword: String, limit: Int = 6) async throws -> [EngineSearchResult] {
-        let piaResults = Pia.searchResults(Pia.matchingEvents(keyword, await searchPia(keyword), limit: min(Pia.maxEvents, limit)))
+        let share = max(1, limit / 2)
+        let portalResults = Array(Self.interleave([
+            Pia.searchResults(Pia.matchingEvents(keyword, await searchPia(keyword), limit: share)),
+            CnPlayguide.searchResults(CnPlayguide.matchingEvents(keyword, await searchCN(keyword), limit: share)),
+        ]).prefix(share))
         let webResults: [EngineSearchResult]
         do {
-            webResults = try await searchWeb(keyword, limit: max(1, limit - piaResults.count))
+            webResults = try await searchWeb(keyword, limit: max(1, limit - portalResults.count))
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            if !piaResults.isEmpty { return Array(piaResults.prefix(limit)) }
+            if !portalResults.isEmpty { return Array(portalResults.prefix(limit)) }
             throw error
         }
         let seen = Set(webResults.map(\.url))
-        return Array((webResults + piaResults.filter { !seen.contains($0.url) }).prefix(limit))
+        return Array((webResults + portalResults.filter { !seen.contains($0.url) }).prefix(limit))
+    }
+
+    /// Takes one from each list in turn, so every site gets a share.
+    static func interleave(_ lists: [[EngineSearchResult]]) -> [EngineSearchResult] {
+        var out: [EngineSearchResult] = []
+        for index in 0..<(lists.map(\.count).max() ?? 0) {
+            for items in lists where index < items.count { out.append(items[index]) }
+        }
+        return out
+    }
+
+    /// Adds CN Playguide events as ticket links and returns their open lotteries as rounds.
+    func withCNListings(_ info: inout EventInfo, _ events: [CnEvent]) -> [EngineRound] {
+        guard !events.isEmpty else { return [] }
+        let seenCodes = Set(info.ticketLinks.compactMap { CnPlayguide.eventCode($0.url) })
+        info.ticketLinks += events
+            .filter { CnPlayguide.eventCode($0.url).map { !seenCodes.contains($0) } ?? true }
+            .map { EngineLink(label: CnPlayguide.label, url: $0.url) }
+        return CnPlayguide.eventRounds(events)
+    }
+
+    /// The CN Playguide listing of the event page at `url`, found by searching its title.
+    func cnListingForPage(_ keyword: String, url: String) async -> [CnEvent] {
+        guard let code = CnPlayguide.eventCode(url), !keyword.isEmpty else { return [] }
+        return await searchCN(keyword).filter { CnPlayguide.eventCode($0.url) == code }
     }
 
     /// Adds Pia events as ticket links and returns their listed sale rounds.
@@ -164,15 +197,20 @@ struct EnginePipeline: Sendable {
         }
         let pages = await officialPages(keyword, results: results)
         let piaEvents = Pia.matchingEvents(keyword, await searchPia(keyword), strict: true)
-        if let searchError, piaEvents.isEmpty { throw searchError }
-        // Pages of a listed Pia event are not read: the listing states its
-        // rounds' dates, and the pages put show dates next to sale names.
+        let cnEvents = CnPlayguide.matchingEvents(keyword, await searchCN(keyword), strict: true)
+        if let searchError, piaEvents.isEmpty, cnEvents.isEmpty { throw searchError }
+        // Pages of a listed event are not read: the listing states its
+        // rounds' dates, and Pia's pages put show dates next to sale names.
         let listed = piaEvents.reduce(into: Set<[String]>()) { $0.formUnion(Pia.listedCodes($1)) }
+        let cnListed = Set(cnEvents.compactMap { CnPlayguide.eventCode($0.url) })
+        let unlisted = { (url: String) -> Bool in
+            Pia.eventCodes(url).isDisjoint(with: listed) && !(CnPlayguide.eventCode(url).map(cnListed.contains) ?? false)
+        }
         var info = Extract.buildEventInfo(keyword, pages)
-        var rounds = pages.filter { Pia.eventCodes($0.url).isDisjoint(with: listed) }
-            .flatMap(Extract.extractTicketRoundsForPage)
-        rounds += await fetchTicketLinkRounds(info.ticketLinks.filter { Pia.eventCodes($0.url).isDisjoint(with: listed) })
+        var rounds = pages.filter { unlisted($0.url) }.flatMap(Extract.extractTicketRoundsForPage)
+        rounds += await fetchTicketLinkRounds(info.ticketLinks.filter { unlisted($0.url) })
         rounds += withPiaListings(&info, piaEvents)
+        rounds += withCNListings(&info, cnEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))
     }
@@ -192,10 +230,13 @@ struct EnginePipeline: Sendable {
         // A Pia event page: its search listing states each round's dates,
         // which reading the event page itself gets wrong.
         let piaListing = await piaListingForPage(eventKeyword, url: url)
-        var rounds = pages.filter { piaListing.isEmpty || Pia.eventKey($0.url) == nil }
+        let cnListing = await cnListingForPage(eventKeyword, url: url)
+        var rounds = pages
+            .filter { (piaListing.isEmpty || Pia.eventKey($0.url) == nil) && (cnListing.isEmpty || CnPlayguide.eventCode($0.url) == nil) }
             .flatMap(Extract.extractTicketRoundsForPage)
         rounds += await fetchTicketLinkRounds(info.ticketLinks)
         rounds += Pia.eventRounds(piaListing)
+        rounds += CnPlayguide.eventRounds(cnListing)
         if !snippet.isEmpty && (info.summary ?? "").isEmpty { info.summary = snippet }
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))

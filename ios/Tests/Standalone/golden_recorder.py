@@ -63,6 +63,13 @@ FUNCTIONS = [
     "pia_event_codes",
     "pia_listed_codes",
     "platform_label",
+    "parse_cn_listings",
+    "cn_quote",
+    "cn_next_date",
+    "cn_sale_round",
+    "cn_event_summary",
+    "cn_event_code",
+    "cn_matching_events",
 ]
 
 

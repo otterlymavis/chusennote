@@ -30,6 +30,7 @@ from .models import (
     SearchResult,
 )
 from .netio import parse_page, request_html, request_json
+from .cnplayguide import CnEvent, cn_event_summary, search_cn
 from .pia import PIA_MAX_EVENTS, PiaEvent, pia_event_summary, pia_keyword_matches, search_pia
 from .util import clean_text, hostname, is_ticket_url, is_web_url
 
@@ -290,19 +291,45 @@ def pia_search_results(events: Sequence[PiaEvent]) -> list[SearchResult]:
     return [SearchResult(title=event.title, url=event.url, snippet=pia_event_summary(event)) for event in events]
 
 
-def search_events(keyword: str, limit: int = 6) -> list[SearchResult]:
-    """Candidate event pages: web results first, then matching Pia events.
+def cn_matching_events(
+    keyword: str, events: Sequence[CnEvent], limit: int = PIA_MAX_EVENTS, strict: bool = False
+) -> list[CnEvent]:
+    """CN Playguide events whose title matches ``keyword``; ``strict`` as for Pia."""
+    matches = pia_keyword_matches if strict else keyword_matches_text
+    return [event for event in events if matches(keyword, event.title)][:limit]
 
-    Pia is asked even when the web search fails (search engines often refuse
-    automated requests), so there are results whenever Pia sells the event.
+
+def cn_search_results(events: Sequence[CnEvent]) -> list[SearchResult]:
+    return [SearchResult(title=event.title, url=event.url, snippet=cn_event_summary(event)) for event in events]
+
+
+def interleave(*lists: Sequence[SearchResult]) -> list[SearchResult]:
+    """Takes one from each list in turn, so every site gets a share."""
+    out: list[SearchResult] = []
+    for index in range(max((len(items) for items in lists), default=0)):
+        out.extend(items[index] for items in lists if index < len(items))
+    return out
+
+
+def search_events(keyword: str, limit: int = 6) -> list[SearchResult]:
+    """Candidate event pages: web results first, then matching events from
+    the ticket sites searched directly (Pia, CN Playguide), up to half the list.
+
+    The ticket sites are asked even when the web search fails (search engines
+    often refuse automated requests), so there are results whenever one sells
+    the event.
     """
-    pia_results = pia_search_results(pia_matching_events(keyword, search_pia(keyword), limit=min(PIA_MAX_EVENTS, limit)))
+    share = max(1, limit // 2)
+    portal_results = interleave(
+        pia_search_results(pia_matching_events(keyword, search_pia(keyword), limit=share)),
+        cn_search_results(cn_matching_events(keyword, search_cn(keyword), limit=share)),
+    )[:share]
     try:
-        web_results = search_web(keyword, limit=max(1, limit - len(pia_results)))
+        web_results = search_web(keyword, limit=max(1, limit - len(portal_results)))
     except (OSError, ValueError):
-        if pia_results:
-            return pia_results[:limit]
+        if portal_results:
+            return portal_results[:limit]
         raise
     seen = {result.url for result in web_results}
-    combined = web_results + [result for result in pia_results if result.url not in seen]
+    combined = web_results + [result for result in portal_results if result.url not in seen]
     return combined[:limit]

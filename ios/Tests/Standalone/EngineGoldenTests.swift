@@ -479,6 +479,71 @@ final class EngineGoldenTests: XCTestCase {
         }
     }
 
+    // MARK: CN Playguide
+
+    static func cnEvent(_ value: JSONValue) -> CnEvent {
+        CnEvent(
+            title: value["title"]?.stringValue ?? "", url: value["url"]?.stringValue ?? "",
+            status: value["status"]?.stringValue ?? "", state: value["state"]?.stringValue ?? "",
+            dates: value["dates"]?.stringValue ?? "", venue: value["venue"]?.stringValue ?? ""
+        )
+    }
+
+    static func cnEvents(_ value: JSONValue?) -> [CnEvent] { (value?.arrayValue ?? []).map(cnEvent) }
+
+    func testParseCnListings() {
+        replay("parse_cn_listings") { args, _, result in
+            let got = CnPlayguide.parseListings(args[0].stringValue ?? "")
+            return got == Self.cnEvents(result) ? nil : "got \(got)\nwant \(Self.cnEvents(result))"
+        }
+    }
+
+    func testCnQuote() {
+        replay("cn_quote") { args, _, result in
+            let got = CnPlayguide.quote(args[0].stringValue ?? "")
+            return got == result.stringValue ? nil : "\(args[0].pyRepr) got \(got) want \(result.pyRepr)"
+        }
+    }
+
+    func testCnNextDate() {
+        replay("cn_next_date") { args, kwargs, result in
+            guard let today = Self.date(Self.arg(args, kwargs, 2, "today")) else { return "no today" }
+            let got = CnPlayguide.nextDate(month: args[0].intValue ?? 0, day: args[1].intValue ?? 0, today: today)
+            return got == result.stringValue ? nil : "got \(String(describing: got)) want \(result.pyRepr)"
+        }
+    }
+
+    func testCnSaleRound() {
+        replay("cn_sale_round") { args, kwargs, result in
+            let got = CnPlayguide.saleRound(Self.cnEvent(args[0]), today: Self.date(Self.arg(args, kwargs, 1, "today")))
+            if result == .null { return got.map { "got \(Self.describe($0)) want None" } }
+            return Self.compareRounds(got.map { [$0] } ?? [], .array([result]))
+        }
+    }
+
+    func testCnEventSummary() {
+        replay("cn_event_summary") { args, _, result in
+            let got = CnPlayguide.eventSummary(Self.cnEvent(args[0]))
+            return got == result.stringValue ? nil : "got \(got) want \(result.pyRepr)"
+        }
+    }
+
+    func testCnEventCode() {
+        replay("cn_event_code") { args, _, result in
+            let got = CnPlayguide.eventCode(args[0].stringValue ?? "")
+            return got == result.stringValue ? nil : "\(args[0].pyRepr) got \(String(describing: got)) want \(result.pyRepr)"
+        }
+    }
+
+    func testCnMatchingEvents() {
+        replay("cn_matching_events") { args, kwargs, result in
+            let limit = Self.arg(args, kwargs, 2, "limit")?.intValue ?? CnPlayguide.maxEvents
+            let strict = Self.arg(args, kwargs, 3, "strict")?.boolValue ?? false
+            let got = CnPlayguide.matchingEvents(args[0].stringValue ?? "", Self.cnEvents(args[1]), limit: limit, strict: strict)
+            return got == Self.cnEvents(result) ? nil : "got \(got.map(\.title)) want \(Self.cnEvents(result).map(\.title))"
+        }
+    }
+
     func testPiaEventKey() {
         replay("pia_event_key") { args, _, result in
             let got = Pia.eventKey(args[0].stringValue ?? "")

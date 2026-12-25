@@ -411,10 +411,29 @@ robots.txt does not restrict it, and requests carry the app's own user agent.
 - Watching a Pia event page uses the same listing for its rounds, because the
   event page itself shows performance dates next to the sale names.
 
-eplus and Lawson Ticket stay as plain search links: eplus's robots.txt
-disallows its search pages (`/sf/search`), and Lawson Ticket refuses requests
-that do not come from a browser. The app does not disguise itself as a browser
-to get around either.
+#### Direct search on CN Playguide
+
+CNプレイガイド is searched the same way (`chusennote/cnplayguide.py`), through
+its keyword search page (`/evt/cttop.aspx?pgt=Search`), which its robots.txt
+allows. The page and its query are Shift_JIS.
+
+- Find Event Page and Pia share up to half the results list, taking turns.
+- A keyword watch adds matching CN events as ticket links, and an open lottery
+  (`M/D(曜) HH:MMまで…抽選…受付中`) becomes a round with its closing date. CN
+  lists dates without a year; a lottery still open closes on the next such
+  day, so the year is the first one that puts that day on or after today.
+  General sales, first-come sales and closed sales add no round.
+
+#### Sites that stay as search links
+
+- eplus: its robots.txt disallows its search pages (`/sf/search`).
+- Lawson Ticket: refuses requests that do not come from a browser.
+- 楽天チケット: its search page returns no results to a plain request; its
+  real search goes through an internal API meant for its own pages.
+- Ticket Board (チケボ): does not answer at all.
+
+The app does not disguise itself as a browser or use private APIs to get
+around any of these.
 
 ### 3. Build the Ticket / lottery info block
 
