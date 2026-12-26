@@ -104,7 +104,7 @@ enum CnPlayguide {
     static func saleRound(_ event: CnEvent, today: SimpleDate? = nil) -> EngineRound? {
         guard let found = openRE.match(event.status), found.group(3).pyContains("抽選"),
               let month = Int(found.group(1)), let day = Int(found.group(2)),
-              let applicationEnd = nextDate(month: month, day: day, today: today ?? EngineClock.today)
+              let applicationEnd = nextDate(month: month, day: day, today: today ?? EngineClock.todayInJapan)
         else { return nil }
         let name = EngineText.clean(found.group(3))
         let roundType = RoundNaming.inferRoundType(name)

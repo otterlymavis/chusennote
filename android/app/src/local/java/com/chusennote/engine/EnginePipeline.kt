@@ -284,10 +284,13 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
         // which reading the event page itself gets wrong.
         val piaListing = piaListingForPage(eventKeyword, url)
         val cnListing = cnListingForPage(eventKeyword, url)
+        fun unlisted(url: String) =
+            (piaListing.isEmpty() || Pia.eventKey(url) == null) && (cnListing.isEmpty() || CnPlayguide.eventCode(url) == null)
         var rounds = pages
-            .filter { (piaListing.isEmpty() || Pia.eventKey(it.url) == null) && (cnListing.isEmpty() || CnPlayguide.eventCode(it.url) == null) }
+            .filter { unlisted(it.url) }
             .flatMap { Extract.extractTicketRoundsForPage(it) } +
-            fetchTicketLinkRounds(info.ticketLinks) + Pia.eventRounds(piaListing) + CnPlayguide.eventRounds(cnListing)
+            fetchTicketLinkRounds(info.ticketLinks.filter { unlisted(it.url) }) +
+            Pia.eventRounds(piaListing) + CnPlayguide.eventRounds(cnListing)
         if (snippet.isNotEmpty() && info.summary.isNullOrEmpty()) info.summary = snippet
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))

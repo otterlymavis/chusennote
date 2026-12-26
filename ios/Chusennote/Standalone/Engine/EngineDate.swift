@@ -89,6 +89,15 @@ enum EngineClock {
         return SimpleDate(year: components.year!, month: components.month!, day: components.day!)!
     }
 
+    /// Today in Japan (no daylight saving), for days that ticket sites state in Japan time.
+    static var todayInJapan: SimpleDate {
+        if let override { return override }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
+        let components = calendar.dateComponents([.year, .month, .day], from: Date())
+        return SimpleDate(year: components.year!, month: components.month!, day: components.day!)!
+    }
+
     /// UTC timestamp like Python `utc_now_iso()`.
     static func nowISO() -> String {
         let formatter = ISO8601DateFormatter()

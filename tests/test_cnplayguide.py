@@ -196,3 +196,55 @@ def test_shift_jis_pages_decode_as_windows_31j():
     assert lm.python_charset("no-such-charset") == "utf-8"
     # Characters strict Shift_JIS lacks but Windows-31J pages use.
     assert "①～".encode("cp932").decode(lm.python_charset("shift_jis")) == "①～"
+
+
+def test_cn_today_is_the_date_in_japan():
+    # 01:00 on 1/13 in New Zealand is still 21:00 on 1/12 in Japan.
+    new_zealand = dt.timezone(dt.timedelta(hours=13))
+    assert cn.cn_today(dt.datetime(2027, 1, 13, 1, 0, tzinfo=new_zealand)) == dt.date(2027, 1, 12)
+    # 23:00 on 1/12 in UTC is already 1/13 in Japan.
+    assert cn.cn_today(dt.datetime(2027, 1, 12, 23, 0, tzinfo=dt.timezone.utc)) == dt.date(2027, 1, 13)
+
+
+def test_keyword_watch_still_reads_pages_when_a_cn_event_has_no_code(monkeypatch):
+    listing = CN_LISTING.replace("evtdtl.aspx?ecd=CNW00001", "evtdtl.aspx?other=1")
+    serve_listing(monkeypatch, listing)
+    official_url = "https://star.example/"
+    ticket_url = "https://eplus.jp/sf/detail/0000000001"
+    official_html = (
+        "<html><head><title>ミュージカル『星の劇場』 公式</title></head><body><h1>ミュージカル『星の劇場』</h1>"
+        f'<p>公演日 2027/2/10</p><a href="{ticket_url}">イープラス</a></body></html>'
+    )
+    fetched = []
+
+    def fake_fetch_page(url):
+        fetched.append(url)
+        if url == official_url:
+            return lm.parse_page(url, official_html)
+        return lm.parse_page(url, "<html><body></body></html>")
+
+    monkeypatch.setattr(lm.pipeline, "fetch_page", fake_fetch_page)
+    monkeypatch.setattr(lm.pipeline, "fetch_site_discovery_pages", lambda page, keyword, limit=4: [])
+    results = [lm.SearchResult("ミュージカル『星の劇場』 公式", official_url, "公式サイト")]
+    lm.build_blocks("星の劇場", search_results=results)
+    assert ticket_url in fetched
+
+
+def test_watching_a_cn_event_page_does_not_read_it_again_through_its_links(monkeypatch):
+    serve_listing(monkeypatch)
+    url = "https://www.cnplayguide.com/evt/evtdtl.aspx?ecd=CNW00001"
+    page_html = (
+        "<html><head><title>ミュージカル『星の劇場』</title></head><body><p>先行抽選予約 2/10(水)</p>"
+        '<a href="https://www.cnplayguide.com/evt/evtdtl.aspx?ecd=CNW00001&amp;rNum=1">CNプレイガイド</a></body></html>'
+    )
+    fetched = []
+
+    def fake_fetch_page(page_url):
+        fetched.append(page_url)
+        return lm.parse_page(page_url, page_html)
+
+    monkeypatch.setattr(lm.pipeline, "fetch_page", fake_fetch_page)
+    monkeypatch.setattr(lm.pipeline, "fetch_site_discovery_pages", lambda page, keyword, limit=4: [])
+    blocks = lm.build_exact_event_blocks("ミュージカル『星の劇場』", "", url)
+    assert fetched == [url]
+    assert all(ticket.source == "cnplayguide" for ticket in blocks.ticket_info)

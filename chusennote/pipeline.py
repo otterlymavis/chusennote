@@ -139,7 +139,7 @@ def build_blocks(keyword: str, search_results: Sequence[SearchResult] | None = N
     # Pages of a listed event are not read: the listing states its rounds'
     # dates, and Pia's pages put show dates next to sale names.
     listed = frozenset().union(*(pia_listed_codes(event) for event in pia_events))
-    cn_listed = {cn_event_code(event.url) for event in cn_events}
+    cn_listed = {code for event in cn_events if (code := cn_event_code(event.url))}
 
     def unlisted(url: str) -> bool:
         return not pia_event_codes(url) & listed and cn_event_code(url) not in cn_listed
@@ -241,14 +241,16 @@ def build_exact_event_blocks(keyword: str, title: str, url: str, snippet: str = 
     # sale dates).
     pia_listing = pia_listing_for_page(event_keyword, url)
     cn_listing = cn_listing_for_page(event_keyword, url)
+    def unlisted(url: str) -> bool:
+        if pia_listing and pia_event_key(url) is not None:
+            return False
+        return not (cn_listing and cn_event_code(url) is not None)
+
     rounds: list[TicketRound] = []
     for candidate_page in pages:
-        if pia_listing and pia_event_key(candidate_page.url) is not None:
-            continue
-        if cn_listing and cn_event_code(candidate_page.url) is not None:
-            continue
-        rounds.extend(extract_ticket_rounds_for_page(candidate_page))
-    rounds.extend(fetch_ticket_link_rounds(event_info.ticket_links))
+        if unlisted(candidate_page.url):
+            rounds.extend(extract_ticket_rounds_for_page(candidate_page))
+    rounds.extend(fetch_ticket_link_rounds([link for link in event_info.ticket_links if unlisted(link.url)]))
     rounds.extend(pia_event_rounds(pia_listing))
     rounds.extend(cn_event_rounds(cn_listing))
     if snippet and not event_info.summary:

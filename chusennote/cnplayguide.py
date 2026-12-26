@@ -108,9 +108,13 @@ def search_cn(keyword: str) -> list[CnEvent]:
         return []
 
 
-def cn_today() -> dt.date:
-    """Today, for dating open lotteries; tests pin it."""
-    return dt.date.today()
+# CN states days in Japan time, which has no daylight saving.
+JAPAN_TZ = dt.timezone(dt.timedelta(hours=9))
+
+
+def cn_today(now: dt.datetime | None = None) -> dt.date:
+    """Today in Japan, for dating open lotteries; tests pin it."""
+    return (now or dt.datetime.now(JAPAN_TZ)).astimezone(JAPAN_TZ).date()
 
 
 def cn_next_date(month: int, day: int, today: dt.date) -> str | None:

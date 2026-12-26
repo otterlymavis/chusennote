@@ -107,7 +107,7 @@ object CnPlayguide {
     fun saleRound(event: CnEvent, today: SimpleDate? = null): EngineRound? {
         val found = openRE.match(event.status) ?: return null
         if (!found.group(3).pyContains("抽選")) return null
-        val applicationEnd = nextDate(found.group(1).toInt(), found.group(2).toInt(), today ?: EngineClock.today) ?: return null
+        val applicationEnd = nextDate(found.group(1).toInt(), found.group(2).toInt(), today ?: EngineClock.todayInJapan) ?: return null
         val name = EngineText.clean(found.group(3))
         val roundType = RoundNaming.inferRoundType(name)
         return EngineRound(

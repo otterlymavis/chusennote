@@ -231,10 +231,13 @@ struct EnginePipeline: Sendable {
         // which reading the event page itself gets wrong.
         let piaListing = await piaListingForPage(eventKeyword, url: url)
         let cnListing = await cnListingForPage(eventKeyword, url: url)
+        let unlisted = { (url: String) -> Bool in
+            (piaListing.isEmpty || Pia.eventKey(url) == nil) && (cnListing.isEmpty || CnPlayguide.eventCode(url) == nil)
+        }
         var rounds = pages
-            .filter { (piaListing.isEmpty || Pia.eventKey($0.url) == nil) && (cnListing.isEmpty || CnPlayguide.eventCode($0.url) == nil) }
+            .filter { unlisted($0.url) }
             .flatMap(Extract.extractTicketRoundsForPage)
-        rounds += await fetchTicketLinkRounds(info.ticketLinks)
+        rounds += await fetchTicketLinkRounds(info.ticketLinks.filter { unlisted($0.url) })
         rounds += Pia.eventRounds(piaListing)
         rounds += CnPlayguide.eventRounds(cnListing)
         if !snippet.isEmpty && (info.summary ?? "").isEmpty { info.summary = snippet }
