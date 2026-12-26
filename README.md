@@ -418,11 +418,18 @@ its keyword search page (`/evt/cttop.aspx?pgt=Search`), which its robots.txt
 allows. The page and its query are Shift_JIS.
 
 - Find Event Page and Pia share up to half the results list, taking turns.
-- A keyword watch adds matching CN events as ticket links, and an open lottery
-  (`M/D(曜) HH:MMまで…抽選…受付中`) becomes a round with its closing date. CN
-  lists dates without a year; a lottery still open closes on the next such
-  day, so the year is the first one that puts that day on or after today.
-  General sales, first-come sales and closed sales add no round.
+- A keyword watch adds matching CN events as ticket links and reads each
+  one's event page (at most 3). Its sales list (発売一覧) gives every sale's
+  period, such as `12/11(金)10:00～ 12/21(月)23:59`, without a year. The
+  weekday fixes it: only one of last, this and next year puts that day on that
+  weekday. A lottery (`抽選`) becomes a round with its application period
+  until it closes; any other sale becomes its opening date until it opens.
+  Closed sales add no round.
+- When the event page cannot be read, the listing's open lottery
+  (`M/D(曜) HH:MMまで…抽選…受付中`) stands in, closing on the next such day
+  in Japan.
+- Watching a CN event page reads its sales list the same way, even when the
+  search does not find it by its title.
 
 #### Sites that stay as search links
 

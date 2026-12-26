@@ -70,6 +70,8 @@ FUNCTIONS = [
     "cn_event_summary",
     "cn_event_code",
     "cn_matching_events",
+    "cn_sale_date",
+    "cn_page_rounds",
 ]
 
 

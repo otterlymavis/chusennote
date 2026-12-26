@@ -484,6 +484,22 @@ class EngineGoldenTest {
     }
 
     @Test
+    fun cnSaleDate() = replay("cn_sale_date") { args, kwargs, result ->
+        val got = CnPlayguide.saleDate(str(args[0]) ?: "", date(arg(args, kwargs, 1, "today"))!!)
+        if (got == str(result)) null else "${args[0].pyRepr} got $got want ${result.pyRepr}"
+    }
+
+    @Test
+    fun cnPageRounds() = replay("cn_page_rounds") { args, kwargs, result ->
+        val got = CnPlayguide.pageRounds(str(args[0]) ?: "", str(args[1]) ?: "", date(arg(args, kwargs, 2, "today")))
+        if (result == JSONValue.Null) {
+            if (got == null) null else "got ${got.map { describe(it) }} want None"
+        } else {
+            compareRounds(got ?: emptyList(), result)
+        }
+    }
+
+    @Test
     fun cnMatchingEvents() = replay("cn_matching_events") { args, kwargs, result ->
         val limit = int(arg(args, kwargs, 2, "limit")) ?: CnPlayguide.MAX_EVENTS
         val strict = arg(args, kwargs, 3, "strict")?.let { bool(it) } ?: false

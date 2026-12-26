@@ -535,6 +535,24 @@ final class EngineGoldenTests: XCTestCase {
         }
     }
 
+    func testCnSaleDate() {
+        replay("cn_sale_date") { args, kwargs, result in
+            guard let today = Self.date(Self.arg(args, kwargs, 1, "today")) else { return "no today" }
+            let got = CnPlayguide.saleDate(args[0].stringValue ?? "", today: today)
+            return got == result.stringValue ? nil : "\(args[0].pyRepr) got \(String(describing: got)) want \(result.pyRepr)"
+        }
+    }
+
+    func testCnPageRounds() {
+        replay("cn_page_rounds") { args, kwargs, result in
+            let got = CnPlayguide.pageRounds(
+                args[0].stringValue ?? "", url: args[1].stringValue ?? "", today: Self.date(Self.arg(args, kwargs, 2, "today"))
+            )
+            if result == .null { return got.map { "got \($0.map(Self.describe)) want None" } }
+            return Self.compareRounds(got ?? [], result)
+        }
+    }
+
     func testCnMatchingEvents() {
         replay("cn_matching_events") { args, kwargs, result in
             let limit = Self.arg(args, kwargs, 2, "limit")?.intValue ?? CnPlayguide.maxEvents

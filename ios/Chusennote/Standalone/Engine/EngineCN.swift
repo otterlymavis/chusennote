@@ -4,8 +4,17 @@ import Foundation
 // Its keyword search is a plain server-rendered page that robots.txt allows;
 // each result lists one event with its current sale, show dates and venue.
 // The page and its query are Shift_JIS (Windows-31J). Show dates carry no
-// year, so they are only shown as text; an open lottery closes on the next
-// such day from today.
+// year, so they are only shown as text. An event page lists every sale
+// ("発売一覧") with its period, also without a year: the weekday fixes it.
+// When the page cannot be read, the listing's open lottery stands in,
+// closing on the next such day from today.
+
+/// A row of an event page's sales list; `start` and `end` as written.
+struct CnSale: Equatable {
+    var name: String
+    var start: String
+    var end: String
+}
 
 struct CnEvent: Equatable {
     var title: String
@@ -28,6 +37,11 @@ enum CnPlayguide {
     private static let stateRE = PyRegex(#"<span class="HatubaiIcon">(.*?)</span>"#, dotAll: true)
     private static let datesRE = PyRegex(#"jouenDateLabel">(.*?)</span>"#, dotAll: true)
     private static let venueRE = PyRegex(#"kaijoNameLabel">(.*?)</span>"#, dotAll: true)
+    private static let saleNameRE = PyRegex(#"lblYoyakuKbnNm">(.*?)</span>"#, dotAll: true)
+    private static let saleFromRE = PyRegex(#"lblKikanFrom">(.*?)</span>"#, dotAll: true)
+    private static let saleToRE = PyRegex(#"lblKikanTo">(.*?)</span>"#, dotAll: true)
+    private static let dayRE = PyRegex(#"(\d{1,2})/(\d{1,2})(?:\(([月火水木金土日])\))?"#)
+    private static let weekdays = Array("月火水木金土日").map(String.init)
     private static let openRE = PyRegex(#"^(\d{1,2})/(\d{1,2})\([^)]*\)\s*\d{1,2}:\d{2}まで(.+?)受付中$"#)
     private static let tagRE = PyRegex("<[^>]+>")
     private static let windows31J = String.Encoding(
@@ -122,8 +136,98 @@ enum CnPlayguide {
         )
     }
 
-    static func eventRounds(_ events: [CnEvent], today: SimpleDate? = nil) -> [EngineRound] {
-        events.compactMap { saleRound($0, today: today) }
+    /// The sales list ("発売一覧") of a CN Playguide event page.
+    static func parseSales(_ page: String) -> [CnSale] {
+        let matches = saleNameRE.finditer(page)
+        var sales: [CnSale] = []
+        for (index, match) in matches.enumerated() {
+            let end = index + 1 < matches.count ? matches[index + 1].start : page.u16Count
+            let row = page.slice(match.end, end)
+            let name = text(match.group(1))
+            if name.isEmpty { continue }
+            func field(_ pattern: PyRegex) -> String { pattern.search(row).map { text($0.group(1)) } ?? "" }
+            sales.append(CnSale(name: name, start: field(saleFromRE), end: field(saleToRE)))
+        }
+        return sales
+    }
+
+    /// The ISO date of a period end such as "12/21(月)23:59", year from its
+    /// weekday: of last, this and next year, one alone puts a day on a given
+    /// weekday. With no weekday, the date nearest today is taken.
+    static func saleDate(_ text: String, today: SimpleDate) -> String? {
+        guard let found = dayRE.match(text), let month = Int(found.group(1)), let day = Int(found.group(2)) else { return nil }
+        let weekday = found.group(3)
+        let candidates = [today.year - 1, today.year, today.year + 1].compactMap { SimpleDate(year: $0, month: month, day: day) }
+        if !weekday.isEmpty {
+            let matching = candidates.filter { weekdays[($0.ordinal + 6) % 7] == weekday }
+            if matching.count == 1 { return matching[0].iso }
+        }
+        return candidates.min { abs($0.ordinal - today.ordinal) < abs($1.ordinal - today.ordinal) }?.iso
+    }
+
+    /// A round for a sale with a date still ahead, or nil. A lottery ("抽選")
+    /// is an application period, kept until it closes; any other sale is its
+    /// opening, kept until it opens (as for Pia).
+    static func pageSaleRound(_ sale: CnSale, url: String, today: SimpleDate) -> EngineRound? {
+        let start = saleDate(sale.start, today: today)
+        let end = saleDate(sale.end, today: today)
+        let now = today.iso
+        var applicationStart: String?
+        var applicationEnd: String?
+        var generalSale: String?
+        if sale.name.pyContains("抽選") {
+            let ahead = end.map { $0 >= now } ?? (start.map { $0 >= now } ?? false)
+            guard ahead else { return nil }
+            applicationStart = start
+            applicationEnd = end
+        } else if let start, start >= now {
+            generalSale = start
+        } else {
+            return nil
+        }
+        let evidence = EngineText.clean("\(sale.name) \(sale.start) \(sale.end)")
+        let roundType = RoundNaming.inferRoundType(sale.name)
+        return EngineRound(
+            source: "cnplayguide",
+            url: url,
+            name: sale.name,
+            generalSaleDate: generalSale,
+            evidence: evidence,
+            roundNumber: RoundNaming.parseRoundNumber(sale.name),
+            platform: "cnplayguide",
+            applicationStartAt: applicationStart,
+            applicationEndAt: applicationEnd,
+            confidence: confidence,
+            roundType: roundType != "unknown" ? roundType : (generalSale != nil ? "general" : "platform"),
+            membershipRequired: RoundNaming.inferMembershipRequired(sale.name, evidence: evidence)
+        )
+    }
+
+    /// Rounds from an event page's sales list; nil when it has none.
+    static func pageRounds(_ page: String, url: String, today: SimpleDate? = nil) -> [EngineRound]? {
+        let sales = parseSales(page)
+        if sales.isEmpty { return nil }
+        let day = today ?? EngineClock.todayInJapan
+        return sales.compactMap { pageSaleRound($0, url: url, today: day) }
+    }
+
+    /// Rounds read from the event page at `url`; nil when it cannot be read.
+    static func eventPageRounds(_ url: String, network: EngineNetwork, today: SimpleDate? = nil) async -> [EngineRound]? {
+        guard let page = try? await network.requestHTML(url) else { return nil }
+        return pageRounds(page, url: url, today: today)
+    }
+
+    /// Each event's rounds from its page, else its listing's open lottery.
+    static func eventRounds(_ events: [CnEvent], network: EngineNetwork, today: SimpleDate? = nil) async -> [EngineRound] {
+        var rounds: [EngineRound] = []
+        for event in events {
+            if let pageRounds = await eventPageRounds(event.url, network: network, today: today) {
+                rounds += pageRounds
+            } else if let round = saleRound(event, today: today) {
+                rounds.append(round)
+            }
+        }
+        return rounds
     }
 
     /// A one-line description for search results: sale, show dates and venue.

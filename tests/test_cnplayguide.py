@@ -248,3 +248,95 @@ def test_watching_a_cn_event_page_does_not_read_it_again_through_its_links(monke
     blocks = lm.build_exact_event_blocks("ミュージカル『星の劇場』", "", url)
     assert fetched == [url]
     assert all(ticket.source == "cnplayguide" for ticket in blocks.ticket_info)
+
+
+def sale_row(index, name, start, end):
+    return f"""
+ <tr class="fm tr_style"><th width="200" class="fm" nowrap><font class='hlfcd1'>
+ <a id="dgHatubai__ctl{index}_lnkYoyaku"><span id="dgHatubai__ctl{index}_lblYoyakuKbnNm">{name}</span></a></font><br></th>
+ <td width="150" nowrap><font class='hlfcd2'><span id="dgHatubai__ctl{index}_lblKikanFrom">{start}</span></font> <font class='hlfcd2'>
+ <br /><span id="dgHatubai__ctl{index}_lblKikanTo">{end}</span></font><br></td>
+ <td width="590"><font class='hlfcd3'><span id="dgHatubai__ctl{index}_lblAnnai">お申込みには会員登録が必要です。</span></font></td></tr>"""
+
+
+# The sales list of a made-up event page, read on TODAY (2026-12-25, a Friday).
+CN_EVENT_PAGE = "<html><body><h2>発売一覧</h2><table id=\"dgHatubai\">" + "".join(
+    [
+        sale_row(2, "先行抽選予約", "12/11(金)10:00～", "12/21(月)23:59"),
+        sale_row(3, "２次先行抽選予約", "12/23(水)10:00～", "1/12(火)23:59"),
+        sale_row(4, "３次先行抽選予約", "1/20(水)10:00～", "公演の7日前23:59まで"),
+        sale_row(5, "一般発売（即時発券）", "1/23(土)10:00～", "公演の3日前20:00まで"),
+        sale_row(6, "プレイガイド先行", "12/20(日)10:00～", "1/10(日)23:59"),
+    ]
+) + "</table></body></html>"
+CN_PAGE_URL = "https://www.cnplayguide.com/evt/evtdtl.aspx?ecd=CNW00001"
+
+
+def test_parse_cn_sales_reads_the_sales_list():
+    assert cn.parse_cn_sales(CN_EVENT_PAGE)[:2] == [
+        cn.CnSale("先行抽選予約", "12/11(金)10:00～", "12/21(月)23:59"),
+        cn.CnSale("２次先行抽選予約", "12/23(水)10:00～", "1/12(火)23:59"),
+    ]
+    assert cn.parse_cn_sales(CN_LISTING) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("12/11(金)10:00～", "2026-12-11"),
+        ("1/12(火)23:59", "2027-01-12"),
+        # The weekday wins over nearness: 12/30 is a Thursday only in 2027.
+        ("12/30(木)10:00～", "2027-12-30"),
+        ("1/5 10:00～", "2027-01-05"),
+        ("10/1 10:00～", "2026-10-01"),
+        ("公演の3日前20:00まで", None),
+        ("", None),
+    ],
+)
+def test_cn_sale_date_takes_its_year_from_the_weekday(text, expected):
+    assert cn.cn_sale_date(text, TODAY) == expected
+
+
+def test_cn_page_rounds_keep_sales_with_dates_ahead():
+    rounds = cn.cn_page_rounds(CN_EVENT_PAGE, CN_PAGE_URL, TODAY)
+    found = {ticket.name: (ticket.application_start_at, ticket.application_end_at, ticket.general_sale_date) for ticket in rounds}
+    assert found == {
+        # Closed (先行抽選予約) and already open first-come (プレイガイド先行) sales add none.
+        "２次先行抽選予約": ("2026-12-23", "2027-01-12", None),
+        "３次先行抽選予約": ("2027-01-20", None, None),
+        "一般発売（即時発券）": (None, None, "2027-01-23"),
+    }
+    assert {ticket.round_type for ticket in rounds if ticket.general_sale_date} == {"general"}
+    assert all(ticket.source == ticket.platform == "cnplayguide" and ticket.url == CN_PAGE_URL for ticket in rounds)
+    assert cn.cn_page_rounds("<html><body></body></html>", CN_PAGE_URL, TODAY) is None
+
+
+def test_cn_event_rounds_read_each_event_page_else_use_the_listing(monkeypatch):
+    def fake_request_html(url, params=None):
+        if url == CN_PAGE_URL:
+            return CN_EVENT_PAGE
+        raise OSError("unreachable")
+
+    monkeypatch.setattr(cn, "request_html", fake_request_html)
+    events = [event for event in cn.parse_cn_listings(CN_LISTING) if event.title.startswith("ミュージカル")]
+    rounds = cn.cn_event_rounds(events, TODAY)
+    assert sorted((ticket.url[-8:], ticket.name) for ticket in rounds) == [
+        ("CNW00001", "一般発売（即時発券）"),
+        ("CNW00001", "２次先行抽選予約"),
+        ("CNW00001", "３次先行抽選予約"),
+        # Its page unreadable, the second event keeps its listed open lottery.
+        ("CNW00002", "２次先行抽選予約"),
+    ]
+
+
+def test_watching_a_cn_page_it_cannot_find_by_title_reads_its_sales_list(monkeypatch):
+    def fake_request_html(url, params=None):
+        return CN_EVENT_PAGE if url == CN_PAGE_URL else "<html><body></body></html>"
+
+    monkeypatch.setattr(cn, "request_html", fake_request_html)
+    monkeypatch.setattr(cn, "cn_today", lambda now=None: TODAY)
+    page_html = "<html><head><title>別の題名</title></head><body><p>先行抽選予約 2/10(水)</p></body></html>"
+    monkeypatch.setattr(lm.pipeline, "fetch_page", lambda page_url: lm.parse_page(page_url, page_html))
+    monkeypatch.setattr(lm.pipeline, "fetch_site_discovery_pages", lambda page, keyword, limit=4: [])
+    blocks = lm.build_exact_event_blocks("", "", CN_PAGE_URL)
+    assert sorted(ticket.name for ticket in blocks.ticket_info) == ["一般発売（即時発券）", "２次先行抽選予約", "３次先行抽選予約"]

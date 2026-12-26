@@ -4,8 +4,13 @@ package com.chusennote.engine
 // Its keyword search is a plain server-rendered page that robots.txt allows;
 // each result lists one event with its current sale, show dates and venue.
 // The page and its query are Shift_JIS (Windows-31J). Show dates carry no
-// year, so they are only shown as text; an open lottery closes on the next
-// such day from today.
+// year, so they are only shown as text. An event page lists every sale
+// ("発売一覧") with its period, also without a year: the weekday fixes it.
+// When the page cannot be read, the listing's open lottery stands in,
+// closing on the next such day from today.
+
+/** A row of an event page's sales list; `start` and `end` as written. */
+data class CnSale(val name: String, val start: String, val end: String)
 
 data class CnEvent(
     val title: String,
@@ -30,6 +35,11 @@ object CnPlayguide {
     private val venueRE = PyRegex("""kaijoNameLabel">(.*?)</span>""", dotAll = true)
     private val openRE = PyRegex("""^(\d{1,2})/(\d{1,2})\([^)]*\)\s*\d{1,2}:\d{2}まで(.+?)受付中$""")
     private val tagRE = PyRegex("<[^>]+>")
+    private val saleNameRE = PyRegex("""lblYoyakuKbnNm">(.*?)</span>""", dotAll = true)
+    private val saleFromRE = PyRegex("""lblKikanFrom">(.*?)</span>""", dotAll = true)
+    private val saleToRE = PyRegex("""lblKikanTo">(.*?)</span>""", dotAll = true)
+    private val dayRE = PyRegex("""(\d{1,2})/(\d{1,2})(?:\(([月火水木金土日])\))?""")
+    private const val WEEKDAYS = "月火水木金土日"
     private val windows31J = java.nio.charset.Charset.forName("windows-31j")
     private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-~"
 
@@ -124,8 +134,100 @@ object CnPlayguide {
         )
     }
 
-    fun eventRounds(events: List<CnEvent>, today: SimpleDate? = null): List<EngineRound> =
-        events.mapNotNull { saleRound(it, today) }
+    /** The sales list ("発売一覧") of a CN Playguide event page. */
+    fun parseSales(page: String): List<CnSale> {
+        val matches = saleNameRE.finditer(page)
+        val sales = ArrayList<CnSale>()
+        for ((index, match) in matches.withIndex()) {
+            val end = if (index + 1 < matches.size) matches[index + 1].start else page.length
+            val row = page.substring(match.end, end)
+            val name = text(match.group(1))
+            if (name.isEmpty()) continue
+            fun field(pattern: PyRegex): String = pattern.search(row)?.let { text(it.group(1)) } ?: ""
+            sales.add(CnSale(name, field(saleFromRE), field(saleToRE)))
+        }
+        return sales
+    }
+
+    /**
+     * The ISO date of a period end such as "12/21(月)23:59", year from its
+     * weekday: of last, this and next year, one alone puts a day on a given
+     * weekday. With no weekday, the date nearest today is taken.
+     */
+    fun saleDate(text: String, today: SimpleDate): String? {
+        val found = dayRE.match(text) ?: return null
+        val month = found.group(1).toInt()
+        val day = found.group(2).toInt()
+        val weekday = found.group(3)
+        val candidates = listOf(today.year - 1, today.year, today.year + 1).mapNotNull { SimpleDate.of(it, month, day) }
+        if (weekday.isNotEmpty()) {
+            val matching = candidates.filter { WEEKDAYS[(it.ordinal + 6) % 7].toString() == weekday }
+            if (matching.size == 1) return matching[0].iso
+        }
+        return candidates.minByOrNull { kotlin.math.abs(today.daysUntil(it)) }?.iso
+    }
+
+    /**
+     * A round for a sale with a date still ahead, or null. A lottery ("抽選")
+     * is an application period, kept until it closes; any other sale is its
+     * opening, kept until it opens (as for Pia).
+     */
+    fun pageSaleRound(sale: CnSale, url: String, today: SimpleDate): EngineRound? {
+        val start = saleDate(sale.start, today)
+        val end = saleDate(sale.end, today)
+        val now = today.iso
+        var applicationStart: String? = null
+        var applicationEnd: String? = null
+        var generalSale: String? = null
+        if (sale.name.pyContains("抽選")) {
+            val ahead = if (end != null) end >= now else start != null && start >= now
+            if (!ahead) return null
+            applicationStart = start
+            applicationEnd = end
+        } else if (start != null && start >= now) {
+            generalSale = start
+        } else {
+            return null
+        }
+        val evidence = EngineText.clean("${sale.name} ${sale.start} ${sale.end}")
+        val roundType = RoundNaming.inferRoundType(sale.name)
+        return EngineRound(
+            source = "cnplayguide",
+            url = url,
+            name = sale.name,
+            generalSaleDate = generalSale,
+            evidence = evidence,
+            roundNumber = RoundNaming.parseRoundNumber(sale.name),
+            platform = "cnplayguide",
+            applicationStartAt = applicationStart,
+            applicationEndAt = applicationEnd,
+            confidence = CONFIDENCE,
+            roundType = if (roundType != "unknown") roundType else if (generalSale != null) "general" else "platform",
+            membershipRequired = RoundNaming.inferMembershipRequired(sale.name, evidence),
+        )
+    }
+
+    /** Rounds from an event page's sales list; null when it has none. */
+    fun pageRounds(page: String, url: String, today: SimpleDate? = null): List<EngineRound>? {
+        val sales = parseSales(page)
+        if (sales.isEmpty()) return null
+        val day = today ?: EngineClock.todayInJapan
+        return sales.mapNotNull { pageSaleRound(it, url, day) }
+    }
+
+    /** Rounds read from the event page at `url`; null when it cannot be read. */
+    fun eventPageRounds(url: String, network: EngineNetwork, today: SimpleDate? = null): List<EngineRound>? =
+        try {
+            pageRounds(network.requestHTML(url), url, today)
+        } catch (error: InterruptedException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+
+    /** Each event's rounds from its page, else its listing's open lottery. */
+    fun eventRounds(events: List<CnEvent>, network: EngineNetwork, today: SimpleDate? = null): List<EngineRound> =
+        events.flatMap { eventPageRounds(it.url, network, today) ?: listOfNotNull(saleRound(it, today)) }
 
     /** A one-line description for search results: sale, show dates and venue. */
     fun eventSummary(event: CnEvent): String =

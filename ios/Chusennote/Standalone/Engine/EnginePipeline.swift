@@ -74,14 +74,14 @@ struct EnginePipeline: Sendable {
         return out
     }
 
-    /// Adds CN Playguide events as ticket links and returns their open lotteries as rounds.
-    func withCNListings(_ info: inout EventInfo, _ events: [CnEvent]) -> [EngineRound] {
+    /// Adds CN Playguide events as ticket links and returns their rounds.
+    func withCNListings(_ info: inout EventInfo, _ events: [CnEvent]) async -> [EngineRound] {
         guard !events.isEmpty else { return [] }
         let seenCodes = Set(info.ticketLinks.compactMap { CnPlayguide.eventCode($0.url) })
         info.ticketLinks += events
             .filter { CnPlayguide.eventCode($0.url).map { !seenCodes.contains($0) } ?? true }
             .map { EngineLink(label: CnPlayguide.label, url: $0.url) }
-        return CnPlayguide.eventRounds(events)
+        return await CnPlayguide.eventRounds(events, network: network)
     }
 
     /// The CN Playguide listing of the event page at `url`, found by searching its title.
@@ -210,7 +210,7 @@ struct EnginePipeline: Sendable {
         var rounds = pages.filter { unlisted($0.url) }.flatMap(Extract.extractTicketRoundsForPage)
         rounds += await fetchTicketLinkRounds(info.ticketLinks.filter { unlisted($0.url) })
         rounds += withPiaListings(&info, piaEvents)
-        rounds += withCNListings(&info, cnEvents)
+        rounds += await withCNListings(&info, cnEvents)
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))
     }
@@ -230,7 +230,11 @@ struct EnginePipeline: Sendable {
         // A Pia event page: its search listing states each round's dates,
         // which reading the event page itself gets wrong.
         let piaListing = await piaListingForPage(eventKeyword, url: url)
-        let cnListing = await cnListingForPage(eventKeyword, url: url)
+        var cnListing = await cnListingForPage(eventKeyword, url: url)
+        if cnListing.isEmpty && CnPlayguide.eventCode(url) != nil {
+            // Not found by its title, a CN page's own sales list still dates its rounds.
+            cnListing = [CnEvent(title: info.title ?? page.title, url: url, status: "", state: "", dates: "", venue: "")]
+        }
         let unlisted = { (url: String) -> Bool in
             (piaListing.isEmpty || Pia.eventKey(url) == nil) && (cnListing.isEmpty || CnPlayguide.eventCode(url) == nil)
         }
@@ -239,7 +243,7 @@ struct EnginePipeline: Sendable {
             .flatMap(Extract.extractTicketRoundsForPage)
         rounds += await fetchTicketLinkRounds(info.ticketLinks.filter { unlisted($0.url) })
         rounds += Pia.eventRounds(piaListing)
-        rounds += CnPlayguide.eventRounds(cnListing)
+        rounds += await CnPlayguide.eventRounds(cnListing, network: network)
         if !snippet.isEmpty && (info.summary ?? "").isEmpty { info.summary = snippet }
         rounds = Extract.clearPerformanceWindowRounds(rounds, eventDates: info.eventDates)
         return AppBlocks(generalInfo: info, ticketInfo: Extract.dedupeTicketRounds(rounds))

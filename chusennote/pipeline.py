@@ -241,6 +241,9 @@ def build_exact_event_blocks(keyword: str, title: str, url: str, snippet: str = 
     # sale dates).
     pia_listing = pia_listing_for_page(event_keyword, url)
     cn_listing = cn_listing_for_page(event_keyword, url)
+    if not cn_listing and cn_event_code(url) is not None:
+        # Not found by its title, a CN page's own sales list still dates its rounds.
+        cn_listing = [CnEvent(event_info.title or page.title, url, "", "", "", "")]
     def unlisted(url: str) -> bool:
         if pia_listing and pia_event_key(url) is not None:
             return False

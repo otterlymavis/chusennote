@@ -156,7 +156,7 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
         info.ticketLinks = info.ticketLinks + events
             .filter { CnPlayguide.eventCode(it.url) !in seenCodes }
             .map { EngineLink(CnPlayguide.LABEL, it.url) }
-        return CnPlayguide.eventRounds(events)
+        return CnPlayguide.eventRounds(events, network)
     }
 
     /** The CN Playguide listing of the event page at `url`, found by searching its title. */
@@ -283,14 +283,17 @@ class EnginePipeline(val network: EngineNetwork, val searchConfig: SearchAPIConf
         // A Pia event page: its search listing states each round's dates,
         // which reading the event page itself gets wrong.
         val piaListing = piaListingForPage(eventKeyword, url)
-        val cnListing = cnListingForPage(eventKeyword, url)
+        // Not found by its title, a CN page's own sales list still dates its rounds.
+        val cnListing = cnListingForPage(eventKeyword, url).ifEmpty {
+            if (CnPlayguide.eventCode(url) != null) listOf(CnEvent(info.title ?: page.title, url, "", "", "", "")) else emptyList()
+        }
         fun unlisted(url: String) =
             (piaListing.isEmpty() || Pia.eventKey(url) == null) && (cnListing.isEmpty() || CnPlayguide.eventCode(url) == null)
         var rounds = pages
             .filter { unlisted(it.url) }
             .flatMap { Extract.extractTicketRoundsForPage(it) } +
             fetchTicketLinkRounds(info.ticketLinks.filter { unlisted(it.url) }) +
-            Pia.eventRounds(piaListing) + CnPlayguide.eventRounds(cnListing)
+            Pia.eventRounds(piaListing) + CnPlayguide.eventRounds(cnListing, network)
         if (snippet.isNotEmpty() && info.summary.isNullOrEmpty()) info.summary = snippet
         rounds = Extract.clearPerformanceWindowRounds(rounds, info.eventDates)
         return AppBlocks(info, Extract.dedupeTicketRounds(rounds))
