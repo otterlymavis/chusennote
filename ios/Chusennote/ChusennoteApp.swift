@@ -1,3 +1,6 @@
+// The server-backed app's entry point, push registration, and device
+// registration. The standalone app (STANDALONE) has its own in Standalone/.
+#if !STANDALONE
 import SwiftUI
 import UserNotifications
 #if canImport(FirebaseCore) && canImport(FirebaseMessaging)
@@ -179,3 +182,4 @@ actor DeviceRegistration {
         }
     }
 }
+#endif

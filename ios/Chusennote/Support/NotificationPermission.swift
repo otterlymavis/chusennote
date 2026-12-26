@@ -7,7 +7,12 @@ final class NotificationPermission {
     private(set) var status: UNAuthorizationStatus = .notDetermined
 
     private var pushIsConfigured: Bool {
+        #if STANDALONE
+        // Reminders are local notifications scheduled on this device.
+        true
+        #else
         DeviceRegistration.firebaseMessagingConfigured
+        #endif
     }
 
     var isEnabled: Bool {

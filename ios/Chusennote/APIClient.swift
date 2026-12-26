@@ -86,14 +86,27 @@ enum APIClientError: LocalizedError {
     }
 }
 
+/// Answers the app's API requests in-process instead of over the network.
+/// The standalone app uses one; the server-backed app leaves it nil.
+protocol LocalRequestHandling: Sendable {
+    /// Returns the JSON body the server would send, or throws
+    /// `APIClientError.http` with the server's status and message.
+    func respond(method: String, path: String, body: String) async throws -> Data
+}
+
 @MainActor
 @Observable
 final class ChusennoteStore {
     @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let localBackend: LocalRequestHandling?
 
-    init(session: URLSession = BackendSession.shared) {
+    init(session: URLSession = BackendSession.shared, localBackend: LocalRequestHandling? = nil) {
         self.session = session
+        self.localBackend = localBackend
     }
+
+    /// True when requests are answered on this device rather than by a server.
+    var isStandalone: Bool { localBackend != nil }
 
     var baseURL = ChusennoteSettings.baseURL {
         didSet {
@@ -590,6 +603,9 @@ final class ChusennoteStore {
     }
 
     private func fetch<T: Decodable>(_ path: String) async throws -> T {
+        if let localBackend {
+            return try JSONDecoder().decode(T.self, from: try await localBackend.respond(method: "GET", path: path, body: ""))
+        }
         guard let url = URL(string: baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else {
             throw APIClientError.invalidBaseURL
         }
@@ -603,6 +619,9 @@ final class ChusennoteStore {
         body: String,
         requiresCredentialTransport: Bool = false
     ) async throws -> T {
+        if let localBackend {
+            return try JSONDecoder().decode(T.self, from: try await localBackend.respond(method: "POST", path: path, body: body))
+        }
         guard let url = URL(string: baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else {
             throw APIClientError.invalidBaseURL
         }

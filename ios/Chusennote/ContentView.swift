@@ -9,9 +9,15 @@ enum AppTab {
 }
 
 struct ContentView: View {
-    @State private var store = ChusennoteStore()
+    @State private var store: ChusennoteStore
     @State private var notificationPermission = NotificationPermission()
     @State private var selectedTab: AppTab = .notifications
+
+    /// `store` defaults to one backed by the configured server.
+    @MainActor
+    init(store: ChusennoteStore? = nil) {
+        _store = State(initialValue: store ?? ChusennoteStore())
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
