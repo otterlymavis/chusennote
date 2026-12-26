@@ -9,6 +9,7 @@ import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.Visibility;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withEffectiveVisibility;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -159,7 +160,7 @@ public class MainActivityTest {
         drainMainThread();
         showTab(R.id.tab_watch);
         assertEventuallyDisplayed("Runtime Musical");
-        onView(visible(withText("Edit"))).perform(scrollTo(), click());
+        onView(visible(withContentDescription("Edit"))).perform(scrollTo(), click());
 
         onView(withId(R.id.event_keyword_input)).check(matches(withText("Runtime Musical")));
         onView(withId(R.id.event_tags_input)).check(matches(withText("stage")))
@@ -184,7 +185,7 @@ public class MainActivityTest {
 
         assertTrue("Exact-event search was not received", dispatcher.exactSearch.await(10, TimeUnit.SECONDS));
         assertEventuallyDisplayed("Official Runtime Musical");
-        onView(withText("Watch")).perform(scrollTo(), click());
+        onView(withContentDescription("Watch")).perform(scrollTo(), click());
 
         assertTrue("Exact-event add was not received", dispatcher.exactAdd.await(10, TimeUnit.SECONDS));
         Map<String, String> form = parseForm(dispatcher.exactAddBody.get());
@@ -286,7 +287,7 @@ public class MainActivityTest {
         drainMainThread();
         showTab(R.id.tab_watch);
         assertEventuallyDisplayed("Ticket rounds found");
-        onView(visible(withText("Details"))).perform(click());
+        onView(visible(withContentDescription("Details"))).perform(click());
 
         assertEventuallyDisplayed("Example Productions");
         assertEventuallyDisplayed("Example Lead");
@@ -306,7 +307,7 @@ public class MainActivityTest {
         showTab(R.id.tab_watch);
         assertEventuallyDisplayed("Runtime Stage");
 
-        onView(visible(withText("Details"))).perform(click());
+        onView(visible(withContentDescription("Details"))).perform(click());
         assertEventuallyDisplayed("Example Productions");
         pressBack();
 

@@ -6635,7 +6635,7 @@ def test_web_server_add_remove_and_run_actions(tmp_path, monkeypatch):
         home_with_source = urllib.request.urlopen(f"{base}/", timeout=5).read().decode("utf-8")
         detail_with_source = urllib.request.urlopen(f"{base}/events/1", timeout=5).read().decode("utf-8")
         assert '<a href="https://fan.example/private">Open</a>' not in home_with_source
-        assert '<a class="button" href="https://fan.example/private">Open</a>' in detail_with_source
+        assert '<a class="button icon-only" href="https://fan.example/private" aria-label="Open source"' in detail_with_source
 
         removed_source = post_form(f"{base}/api/sources/remove", {"identifier": "1"})
         assert removed_source["removed"] is True
@@ -6674,7 +6674,7 @@ def test_web_server_add_remove_and_run_actions(tmp_path, monkeypatch):
         assert json_load_url(f"{base}/api/upcoming?include_muted=1") == []
         muted_detail = urllib.request.urlopen(f"{base}/events/1", timeout=5).read().decode("utf-8")
         assert "Example Tour" in muted_detail
-        assert '<a class="button" href="https://fan.example/private">Open</a>' in muted_detail
+        assert '<a class="button icon-only" href="https://fan.example/private" aria-label="Open source"' in muted_detail
 
         restored_home = post_text(f"{base}/watch/unmute", {"identifier": "Example"})
         assert 'data-tab-target="watching"' in restored_home

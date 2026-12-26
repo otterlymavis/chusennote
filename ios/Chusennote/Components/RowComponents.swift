@@ -84,11 +84,12 @@ struct MenuRow<Actions: View>: View {
     }
 }
 
-/// A row with a single trailing text action.
+/// A row with a single trailing icon action. `actionTitle` is its accessibility label.
 struct ActionRow: View {
     let title: String
     var subtitle: String = ""
     let actionTitle: String
+    let systemImage: String
     var role: ButtonRole? = nil
     let action: () -> Void
 
@@ -96,9 +97,27 @@ struct ActionRow: View {
         HStack(spacing: Spacing.sm) {
             TextRow(title: title, subtitle: subtitle)
             Spacer(minLength: 0)
-            Button(actionTitle, role: role, action: action)
-                .buttonStyle(.borderless)
+            IconButton(title: actionTitle, systemImage: systemImage, role: role, action: action)
         }
+    }
+}
+
+/// A borderless, icon-only button with a 44pt hit target. `title` is read by VoiceOver.
+struct IconButton: View {
+    let title: String
+    let systemImage: String
+    var role: ButtonRole? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Image(systemName: systemImage)
+                .imageScale(.large)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(title)
     }
 }
 
