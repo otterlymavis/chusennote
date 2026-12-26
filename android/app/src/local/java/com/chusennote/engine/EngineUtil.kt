@@ -516,6 +516,14 @@ object EngineClock {
             return SimpleDate(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH))
         }
 
+    /** Today in Japan (no daylight saving), for days that ticket sites state in Japan time. */
+    val todayInJapan: SimpleDate
+        get() {
+            override?.let { return it }
+            val calendar = Calendar.getInstance(TimeZone.getTimeZone("GMT+09:00"))
+            return SimpleDate(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH))
+        }
+
     /** UTC timestamp like Python `utc_now_iso()`. */
     fun nowISO(): String {
         val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.ROOT)

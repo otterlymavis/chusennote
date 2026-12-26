@@ -148,6 +148,8 @@ struct TicketRound: Codable, Identifiable {
     var id: String { roundKey ?? "\(url ?? "")-\(name ?? "")" }
     let name: String?
     let platform: String?
+    /// The ticket site's own name (チケットぴあ); absent from older servers.
+    let platformLabel: String?
     let url: String?
     let status: String?
     let statusLabel: String?
@@ -172,6 +174,7 @@ struct TicketRound: Codable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case name
         case platform
+        case platformLabel = "platform_label"
         case url
         case status
         case statusLabel = "status_label"

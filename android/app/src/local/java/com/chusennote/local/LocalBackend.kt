@@ -150,7 +150,7 @@ class LocalBackend(
                 val keyword = EngineText.validatedKeyword(query["keyword"] ?: "")
                 val limit = intParam(query["limit"], 6, 1..20)
                 val results = try {
-                    pipeline().searchWeb(keyword, limit)
+                    pipeline().searchEvents(keyword, limit)
                 } catch (error: InterruptedException) {
                     throw error
                 } catch (error: Exception) {

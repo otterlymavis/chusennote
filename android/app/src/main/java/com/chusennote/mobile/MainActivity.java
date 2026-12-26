@@ -1980,7 +1980,8 @@ public class MainActivity extends Activity {
     private void addTicketRoundRow(LinearLayout block, int watchId, JSONObject round) {
         StringBuilder detail = new StringBuilder(FriendlyDate.meta(
                 text(round, "status_label"),
-                text(round, "platform"),
+                // The site's own name (チケットぴあ) when the backend gives one.
+                text(round, "platform_label").isEmpty() ? text(round, "platform") : text(round, "platform_label"),
                 text(round, "membership_label")));
         // Only dates the source published; many lotteries never list results or payment.
         String schedule = FriendlyDate.meta(

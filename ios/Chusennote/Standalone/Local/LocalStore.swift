@@ -569,7 +569,8 @@ struct LocalStore {
             let round = stored.round
             let status = Extract.computeTicketStatus(round, today: today)
             return TicketRound(
-                name: round.name, platform: round.platform, url: round.url, status: status,
+                name: round.name, platform: round.platform, platformLabel: ReadModels.platformLabel(round.platform),
+                url: round.url, status: status,
                 statusLabel: ReadModels.humanStatus(status), applicationStartAt: round.applicationStartAt,
                 applicationEndAt: round.applicationEndAt, resultsDate: round.resultsDate, generalSaleDate: round.generalSaleDate,
                 paymentEndAt: round.paymentEndAt, tradeStartAt: round.tradeStartAt, tradeEndAt: round.tradeEndAt,

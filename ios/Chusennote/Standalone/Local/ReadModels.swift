@@ -56,6 +56,11 @@ enum ReadModels {
         "platform": "Platform presale",
     ]
     static let membershipLabels = ["yes": "Membership required", "no": "No membership needed"]
+    /// The names the ticket sites go by, for the engine's platform keys.
+    static let platformLabels = [
+        "pia": "チケットぴあ", "eplus": "イープラス", "lawson": "ローチケ", "rakuten": "楽天チケット",
+        "ticketboard": "チケボ", "cnplayguide": "CNプレイガイド", "toho-navi": "東宝ナビザーブ", "tv-asahi-ticket": "テレ朝チケット",
+    ]
 
     static func cityForText(_ text: String) -> String {
         if let city = tourCityKeywords.first(where: { text.pyContains($0) }) { return city }
@@ -95,6 +100,7 @@ enum ReadModels {
 
     static func roundTypeLabel(_ value: String?) -> String { roundTypeLabels[value ?? ""] ?? "" }
     static func membershipLabel(_ value: String?) -> String { membershipLabels[value ?? ""] ?? "" }
+    static func platformLabel(_ value: String?) -> String { platformLabels[value ?? ""] ?? "" }
 
     static func roundScheduleLabel(
         applicationStart: String?, applicationEnd: String?, results: String?, paymentEnd: String?,

@@ -730,7 +730,7 @@ class LocalStore(val state: LocalState = LocalState()) {
             val round = stored.round
             val status = Extract.computeTicketStatus(round, today)
             TicketRoundModel(
-                name = round.name, platform = round.platform, url = round.url, status = status, statusLabel = ReadModels.humanStatus(status),
+                name = round.name, platform = round.platform, platformLabel = ReadModels.platformLabel(round.platform), url = round.url, status = status, statusLabel = ReadModels.humanStatus(status),
                 applicationStartAt = round.applicationStartAt, applicationEndAt = round.applicationEndAt, resultsDate = round.resultsDate,
                 generalSaleDate = round.generalSaleDate, paymentEndAt = round.paymentEndAt, tradeStartAt = round.tradeStartAt,
                 tradeEndAt = round.tradeEndAt,
