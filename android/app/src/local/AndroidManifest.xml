@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Reminders are set again after a reboot, and background checks persist. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Fetches only public event pages; isPublicFetch refuses private and local addresses. -->
+    <application
+        android:label="chusennote local"
+        tools:replace="android:label">
+        <!-- No server sends pushes to this app. -->
+        <service
+            android:name=".ChusennoteMessagingService"
+            tools:node="remove" />
+
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".BackgroundCheckService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

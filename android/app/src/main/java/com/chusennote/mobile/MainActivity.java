@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,7 +24,10 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.android.gms.tasks.Tasks;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.Spinner;
 import android.widget.ImageButton;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -46,6 +50,7 @@ import java.nio.charset.StandardCharsets;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -100,6 +105,8 @@ public class MainActivity extends Activity {
     private final Map<Resource, Object> data = new EnumMap<>(Resource.class);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile String apiBaseUrl = "";
+    /** Set in the standalone app: requests are answered on the device, not by a server. */
+    private LocalRequests localBackend;
     private volatile boolean destroyed;
     private EditText baseUrlInput;
     private TextView accountStatusText;
@@ -160,18 +167,22 @@ public class MainActivity extends Activity {
     private Button eventPreferencesButton;
     private Button[] tabButtons;
     private int selectedTab;
+    private boolean checksRunning;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        localBackend = Standalone.backend(getApplicationContext());
         buildLayout();
         selectTab(savedInstanceState == null ? 0 : savedInstanceState.getInt(STATE_SELECTED_TAB, 0));
         ensureNotificationChannel();
         requestNotificationPermissionIfNeeded();
         setSignedInControls(!SecureTokenStore.apiToken(getApplicationContext()).isEmpty());
         updateNotificationStatus();
-        registerPushToken();
-        refreshAccountStatus();
+        if (localBackend == null) {
+            registerPushToken();
+            refreshAccountStatus();
+        }
         refresh();
     }
 
@@ -179,6 +190,24 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateNotificationStatus();
+        checkIfStale();
+    }
+
+    /** Standalone app: re-check watches on opening when the last check is old. */
+    private void checkIfStale() {
+        if (localBackend == null || checksRunning) {
+            return;
+        }
+        executor.execute(() -> {
+            if (!Standalone.needsCheck(getApplicationContext())) {
+                return;
+            }
+            postToMain(() -> {
+                if (!checksRunning) {
+                    runWatches("event");
+                }
+            });
+        });
     }
 
     private void updateNotificationStatus() {
@@ -250,6 +279,7 @@ public class MainActivity extends Activity {
     }
 
     private void setChecksRunning(boolean running) {
+        checksRunning = running;
         for (View button : checkButtons) {
             button.setEnabled(!running);
             // Icon buttons have no disabled tint of their own.
@@ -457,7 +487,7 @@ public class MainActivity extends Activity {
 
         exactEventForm = form();
         exactEventForm.addView(body(getString(R.string.exact_event_intro)));
-        exactEventInput = singleLineInput("Event name");
+        exactEventInput = singleLineInput(localBackend != null ? "Event name or page URL" : "Event name");
         exactEventInput.setId(R.id.exact_event_input);
         exactEventForm.addView(exactEventInput);
         exactEventSearchButton = primaryButton(getString(R.string.search_events), this::searchExactEvents);
@@ -532,7 +562,13 @@ public class MainActivity extends Activity {
     }
 
     private void buildSettingsPage(LinearLayout page) {
-        page.addView(section("Account"));
+        if (localBackend != null) {
+            // Nothing to sign in to: everything stays on this phone.
+            page.addView(section("Search"));
+            page.addView(searchSettings());
+        } else {
+            page.addView(section("Account"));
+        }
         LinearLayout accountForm = form();
         // The saved endpoint remains bound to account transitions even when its
         // developer-only editor is not attached to the release UI.
@@ -581,18 +617,22 @@ public class MainActivity extends Activity {
         deleteAccountButton.setTextColor(getColorStateList(R.color.danger_text));
         withLeadingIcon(deleteAccountButton, R.drawable.ic_delete);
         accountForm.addView(deleteAccountButton);
-        page.addView(accountForm);
+        if (localBackend == null) {
+            page.addView(accountForm);
+        }
 
-        page.addView(section("Notifications & Calendar"));
+        page.addView(section(localBackend != null ? "Notifications" : "Notifications & Calendar"));
         LinearLayout notificationControls = form();
         notificationStatusText = body("");
         notificationControls.addView(notificationStatusText);
         Button notificationSettings = textButton(getString(R.string.notification_settings), this::openNotificationSettings);
         withLeadingIcon(notificationSettings, R.drawable.ic_bell);
         notificationControls.addView(notificationSettings);
-        Button calendarFeed = textButton(getString(R.string.open_calendar_feed), this::openCalendarFeed);
-        withLeadingIcon(calendarFeed, R.drawable.ic_calendar);
-        notificationControls.addView(calendarFeed);
+        if (localBackend == null) {
+            Button calendarFeed = textButton(getString(R.string.open_calendar_feed), this::openCalendarFeed);
+            withLeadingIcon(calendarFeed, R.drawable.ic_calendar);
+            notificationControls.addView(calendarFeed);
+        }
         page.addView(notificationControls);
         LinearLayout reminders = new LinearLayout(this);
         reminders.setOrientation(LinearLayout.VERTICAL);
@@ -666,20 +706,67 @@ public class MainActivity extends Activity {
         deviceList = rowList();
         if (BuildConfig.DEBUG) {
             LinearLayout developer = form();
-            developer.addView(baseUrlInput);
+            if (localBackend == null) {
+                developer.addView(baseUrlInput);
+            }
             developer.addView(debugStatusText);
             Button dueReminders = textButton(getString(R.string.run_due_reminders), this::runNotifications);
             withLeadingIcon(dueReminders, R.drawable.ic_send);
             developer.addView(dueReminders);
-            TextView devicesHeading = section("Registered Devices");
-            devicesHeading.setId(R.id.registered_devices_heading);
-            developer.addView(devicesHeading);
-            developer.addView(deviceList.container());
+            if (localBackend == null) {
+                TextView devicesHeading = section("Registered Devices");
+                devicesHeading.setId(R.id.registered_devices_heading);
+                developer.addView(devicesHeading);
+                developer.addView(deviceList.container());
+            }
             Button developerToggle = formToggle(getString(R.string.developer_tools), developer);
             developerToggle.setId(R.id.developer_tools_button);
             page.addView(developerToggle);
             page.addView(developer);
         }
+    }
+
+    /** Standalone app: the optional search API used to find official pages. */
+    private LinearLayout searchSettings() {
+        LinearLayout searchForm = form();
+        searchForm.addView(body(getString(R.string.standalone_search_intro)));
+        String[] providers = Standalone.searchProviders();
+        String[] names = Standalone.searchProviderNames();
+        Spinner providerPicker = new Spinner(this);
+        providerPicker.setId(R.id.search_provider_picker);
+        providerPicker.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+        providerPicker.setSelection(Math.max(0, Arrays.asList(providers).indexOf(Standalone.searchProvider(this))));
+        searchForm.addView(providerPicker);
+        EditText keyInput = singleLineInput(getString(R.string.search_api_key_hint));
+        keyInput.setId(R.id.search_api_key_input);
+        keyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        keyInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        keyInput.setTypeface(Typeface.DEFAULT);
+        keyInput.setText(Standalone.searchAPIKey(this));
+        searchForm.addView(keyInput);
+        TextView searchStatus = body("");
+        Runnable showStatus = () -> searchStatus.setText(Standalone.searchStatus(this));
+        providerPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                Standalone.setSearchProvider(MainActivity.this, providers[position]);
+                showStatus.run();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        Button saveKey = textButton(getString(R.string.save_search_key), () -> {
+            Standalone.setSearchAPIKey(this, keyInput.getText().toString());
+            showStatus.run();
+            statusText.setText(R.string.search_key_saved);
+        });
+        saveKey.setId(R.id.save_search_key_button);
+        withLeadingIcon(saveKey, R.drawable.ic_search);
+        searchForm.addView(saveKey);
+        searchForm.addView(searchStatus);
+        showStatus.run();
+        return searchForm;
     }
 
     private void refresh() {
@@ -950,6 +1037,11 @@ public class MainActivity extends Activity {
             statusText.setText(R.string.enter_event_name);
             return;
         }
+        if (localBackend != null && isWebUrl(keyword)) {
+            // Standalone: a pasted official page is watched directly, named after its title.
+            addExactEvent("", "", keyword, "");
+            return;
+        }
         if (exactEventActionInFlight) {
             statusText.setText(R.string.wait_for_event_action);
             return;
@@ -1012,7 +1104,7 @@ public class MainActivity extends Activity {
     }
 
     private void addExactEvent(String keyword, String title, String url, String snippet) {
-        if (keyword.isEmpty() || !isWebUrl(url)) {
+        if ((keyword.isEmpty() && localBackend == null) || !isWebUrl(url)) {
             statusText.setText(R.string.pick_valid_event_page);
             return;
         }
@@ -1139,6 +1231,9 @@ public class MainActivity extends Activity {
     }
 
     private String getText(String path) throws Exception {
+        if (localBackend != null) {
+            return localBackend.respond("GET", path, "");
+        }
         URL url = new URL(apiBaseUrl + path);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
@@ -1175,6 +1270,9 @@ public class MainActivity extends Activity {
     }
 
     private String postForm(String path, String body) throws Exception {
+        if (localBackend != null) {
+            return localBackend.respond("POST", path, body);
+        }
         byte[] data = body.getBytes(StandardCharsets.UTF_8);
         URL url = new URL(apiBaseUrl + path);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
